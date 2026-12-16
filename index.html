@@ -199,6 +199,7 @@ input.name{padding:12px;border-radius:20px;border:4px solid #ff9ec4;font-family:
 .normal-quiz .bar{height:14px;background:#e7edf4;border-radius:9px;overflow:hidden;border:1px solid #d6e0eb;margin-bottom:16px}
 .normal-quiz .bar i{display:block;height:100%;background:var(--blue);transition:width .3s}
 .normal-quiz .question-sign{width:100%;min-height:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;margin:0 auto 14px;padding:4px}
+.normal-quiz .question-sign[hidden],.normal-quiz .scenario-video[hidden]{display:none}
 .normal-quiz .question-sign-item{width:128px;min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;padding:8px;border:2px solid #c5dcf7;border-radius:16px;background:#fff;box-shadow:0 3px 8px #0f2a4a14}
 .normal-quiz .question-sign-item img{display:block;width:108px;height:108px;object-fit:contain}
 .normal-quiz .question-sign-code{font-size:.82rem;font-weight:800;color:var(--navy);text-align:center}
@@ -206,6 +207,8 @@ input.name{padding:12px;border-radius:20px;border:4px solid #ff9ec4;font-family:
 @media(max-width:640px){.normal-quiz .question-sign-item{width: min(42vw,128px);min-height:136px}.normal-quiz .question-sign-item img,.normal-quiz .question-sign-missing{width:100px;height:100px}}
 .normal-quiz .question-sign .noimg,.normal-quiz .question-sign-missing{display:grid;place-items:center;width:100%;height:100%;padding:8px;text-align:center;font-size:.78rem;line-height:1.35;color:#5b6b85}
 .normal-quiz .question-sign-missing b{display:block;color:var(--navy);font-size:.9rem}
+.normal-quiz .scenario-video{width:min(720px,100%);margin:0 auto 16px}
+.normal-quiz .scenario-video video{display:block;width:100%;max-height:60vh;border-radius:16px;background:#111}
 .normal-quiz .question-text{font-size:1.15rem;margin:0 0 14px}
 .normal-quiz .opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .normal-quiz .opt{background:#fff;border:2px solid #8cc8ff;border-radius:12px;padding:12px;font:inherit;font-weight:650;cursor:pointer;text-align:left}
@@ -334,6 +337,9 @@ footer{text-align:center;color:#6a7a92;padding:20px;font-size:.9rem}
       </div>
       <div class="bar">
        <i id="question-progress"></i>
+      </div>
+      <div class="scenario-video" id="question-video-wrap" hidden>
+       <video id="question-video" controls playsinline preload="metadata"></video>
       </div>
       <div class="question-sign" id="question-sign" role="img"></div>
       <h3 class="question-text" id="question-text"></h3>
@@ -3101,7 +3107,7 @@ footer{text-align:center;color:#6a7a92;padding:20px;font-size:.9rem}
     },
     {
       "id": "commons-added-i428",
-      "code": "I428a",
+      "code": "I428",
       "name_vi": "Trạm xăng",
       "name_en": "Filling station",
       "description_vi": "Chỉ dẫn vị trí hoặc hướng đến trạm xăng.",
@@ -3617,9 +3623,15 @@ document.addEventListener("DOMContentLoaded",function(){
   const score=document.getElementById("question-score");
   const progress=document.getElementById("question-progress");
   const sign=document.getElementById("question-sign");
+  const questionVideoWrap=document.getElementById("question-video-wrap");
+  const questionVideo=document.getElementById("question-video");
   const intro=document.getElementById("question-intro");
   const playerBadge=document.getElementById("question-player");
   let playerName="",startedAt=0,stage="intro";
+  const isScenarioQuestionReady=question=>Boolean(
+    question.video&&String(question.q||"").trim()&&String(question.a||"").trim()&&
+    Array.isArray(question.w)&&question.w.length===3&&question.w.every(answer=>String(answer||"").trim())
+  );
   const esc=v=>String(v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const GOOGLE_SCRIPT_URL="https://script.google.com/macros/s/AKfycbzlmSuXlFZykp5Ep_9-Rjj-p6icwwbgRXox3HNlaUusakm4u2G-EaDt2OoA3nqKVp8-/exec";
   let lastErr="";
@@ -3656,6 +3668,7 @@ document.addEventListener("DOMContentLoaded",function(){
     intro.innerHTML=`<div class="qwrap"><div class="chibi bounce" id="intro-chibi">${chibi("happy")}</div><div class="bubble">
       <h3>${t("Chào bạn! Sẵn sàng thử tài biển báo chưa?","Hi there! Ready to test your road-sign knowledge?")}</h3>
       <p>${t(`Chọn bạn đồng hành chibi, nhập tên rồi bắt đầu làm ${questionCount} câu hỏi nhé.`,`Pick your chibi buddy, enter your name and start the ${questionCount} questions.`)}</p>
+      <p>${t("Mỗi đề gồm 18 câu thường và 2 câu tình huống có clip.","Each quiz has 18 regular questions and 2 video scenarios.")}</p>
       <div class="pick">
         ${Object.keys(CHIBIS).map(k=>`<button type="button" data-c="${k}" class="${CH==k?"sel":""}" aria-pressed="${CH==k}">${chibi("happy",k)}${t(CHIBIS[k].vi,CHIBIS[k].en)}</button>`).join("")}
       </div>
@@ -3672,6 +3685,8 @@ document.addEventListener("DOMContentLoaded",function(){
     document.getElementById("player-start").addEventListener("click",()=>{
       const n=input.value.trim();
       if(!n){document.getElementById("player-err").textContent=t("Bạn nhớ nhập tên trước khi bắt đầu nhé!","Please enter your name before starting!");input.focus();return}
+      if(QUESTION_BANK.length<18){document.getElementById("player-err").textContent=t("Ngân hàng cần ít nhất 18 câu thường để tạo đề 20 câu.","The question bank needs at least 18 regular questions for a 20-question quiz.");return}
+      if(SCENARIO_QUESTIONS.filter(isScenarioQuestionReady).length<2){document.getElementById("player-err").textContent=t("Hãy soạn ít nhất 2 câu tình huống trong SCENARIO_QUESTIONS (câu hỏi, đáp án đúng và 3 đáp án sai) trước khi bắt đầu.","Add at least 2 questions to SCENARIO_QUESTIONS (question, correct answer, and 3 incorrect answers) before starting.");return}
       playerName=n;startQuiz();
     });
   }
@@ -3828,7 +3843,26 @@ document.addEventListener("DOMContentLoaded",function(){
     score.textContent=`${t("Số câu đúng","Correct answers")}: ${selectedAnswers.filter((answer,index)=>answer!==undefined&&optionSets[index][answer].correct).length}`;
     playerBadge.innerHTML=`${chibi("happy")}<span>${esc(playerName)}</span>`;
     progress.style.width=`${Math.round((current+(selected===undefined?0:1))*100/total)}%`;
-    renderQuestionSign(question);
+    if(question.video){
+      sign.hidden=true;
+      questionVideoWrap.hidden=false;
+      if(questionVideo.dataset.src!==question.video){
+        questionVideo.pause();
+        questionVideo.src=question.video;
+        questionVideo.dataset.src=question.video;
+        questionVideo.load();
+      }
+    }else{
+      questionVideo.pause();
+      if(questionVideo.dataset.src){
+        questionVideo.removeAttribute("src");
+        delete questionVideo.dataset.src;
+        questionVideo.load();
+      }
+      questionVideoWrap.hidden=true;
+      sign.hidden=false;
+      renderQuestionSign(question);
+    }
     text.textContent=question.q;
     options.replaceChildren();
 
@@ -3848,7 +3882,7 @@ document.addEventListener("DOMContentLoaded",function(){
       options.appendChild(button);
     });
 
-    feedback.textContent=selected===undefined?"":`${optionSets[current][selected].correct?t("Chính xác! ","Correct! "):t("Chưa chính xác. ","Not quite. ")}${question.e}`;
+    feedback.textContent=selected===undefined?"":`${optionSets[current][selected].correct?t("Chính xác! ","Correct! "):t("Chưa chính xác. ","Not quite. ")}${question.e||""}`;
     previous.disabled=current===0;
     next.disabled=selected===undefined;
     previous.textContent=t("Câu trước","Previous");
@@ -3872,7 +3906,9 @@ document.addEventListener("DOMContentLoaded",function(){
   });
 
   function startQuiz(){
-    questions=shuffled(QUESTION_BANK).slice(0,questionCount);
+    const regularQuestions=shuffled(QUESTION_BANK).slice(0,18);
+    const scenarioQuestions=shuffled(SCENARIO_QUESTIONS.filter(isScenarioQuestionReady)).slice(0,2);
+    questions=shuffled([...regularQuestions,...scenarioQuestions]);
     total=questions.length;
     current=0;
     optionSets.length=0;
@@ -4402,7 +4438,7 @@ const QUESTION_BANK = [
   {scene:2, sign:{t:"p",s:"uturn/"}, q:"Tại nơi có đặt biển Cấm quay đầu xe (P124a), người lái xe có được phép rẽ trái không?", a:"Được phép rẽ trái nếu tại đó không đặt biển Cấm rẽ trái", w:["Không, cấm quay đầu thì cấm luôn rẽ trái","Chỉ được rẽ trái vào ban đêm","Phải đi thẳng thêm 2 km mới được rẽ"], e:"Biển P124a chỉ cấm thao tác quay đầu xe, không cấm rẽ trái."},
   {scene:2, sign:{t:"o",s:"T:STOP"}, q:"Khi gặp biển STOP (R122) tại nút giao đường nhánh ra quốc lộ, vị trí dừng xe đúng là ở đâu?", a:"Dừng hẳn trước vạch dừng (hoặc trước vị trí đặt biển nếu không có vạch)", w:["Dừng xe ngay giữa phần đường quốc lộ","Lấn qua vạch người đi bộ để dễ nhìn","Không cần dừng nếu đã bật đèn nháy"], e:"Dừng trước vạch giúp bảo đảm tầm nhìn và không cản trở luồng xe ưu tiên."},
   {scene:2, sign:{t:"i",s:"uturn"}, q:"Biển hình vuông nền xanh dương có mũi tên quay đầu màu trắng (I409) khác gì với biển P124a?", a:"I409 là biển chỉ dẫn Nơi được phép quay đầu xe; P124a là biển Cấm quay đầu", w:["I409 cấm quay đầu còn P124a cho phép","Cả hai biển đều cấm quay đầu xe","I409 chỉ dành cho xe buýt"], e:"Biển chỉ dẫn hình vuông/chữ nhật nền xanh I409 chỉ vị trí được phép quay đầu an toàn."},
-  {scene:2, sign:{t:"p",s:"uturn/"}, q:"Bạn lỡ đi quá lối rẽ khoảng 20m và gặp biển Cấm quay đầu (P124a). Bạn nên xử lý thế nào?", a:"Tiếp tục đi thẳng tới nơi có biển chỉ dẫn cho phép quay đầu hoặc giao lộ hợp lệ", w:["Quay đầu ngay lập tức trước mặt biển","Lùi xe ngược lại trên làn đang chạy","Leo lên vỉa hè để quay đầu xe"], e:"Không quay đầu tại nơi có biển cấm hoặc lùi xe gây nguy hiểm cho phương tiện phía sau."},
+  {scene:2, sign:{t:"p",s:"uturn/"}, q:"Bạn lỡ đi quá lối rẽ khoảng 20m và gặp biển Cấm quay đầu (P124a1). Bạn nên xử lý thế nào?", a:"Tiếp tục đi thẳng tới nơi có biển chỉ dẫn cho phép quay đầu hoặc giao lộ hợp lệ", w:["Quay đầu ngay lập tức trước mặt biển","Lùi xe ngược lại trên làn đang chạy","Leo lên vỉa hè để quay đầu xe"], e:"Không quay đầu tại nơi có biển cấm hoặc lùi xe gây nguy hiểm cho phương tiện phía sau."},
   {scene:2, sign:{t:"o",s:"T:STOP"}, q:"Tại giao lộ có biển STOP (R122), xe phía trước đã dừng và đi qua. Xe của bạn đi ngay sau đó có cần dừng lại không?", a:"Vẫn phải dừng lại hẳn trước vạch dừng để tự quan sát rồi mới đi", w:["Không cần dừng, bám sát xe trước đi luôn","Chỉ cần bấm còi báo hiệu rồi chạy qua","Giảm tốc nhẹ là đủ"], e:"Mỗi phương tiện khi tới vạch biển STOP đều phải thực hiện thao tác dừng hẳn độc lập."},
   {scene:2, sign:{t:"p",s:"uturn/"}, q:"Vì sao ở đầu cầu hoặc trong hầm chui thường đặt biển Cấm quay đầu xe (P124a)?", a:"Do mặt đường hẹp, tầm nhìn hạn chế, quay đầu sẽ chắn ngang đường gây tai nạn", w:["Vì mặt đường quá nhẵn làm trượt bánh","Để tiết kiệm nhiên liệu cho xe","Vì khu vực đó cấm bấm còi"], e:"Quay đầu ở đầu cầu/đường hẹp dễ gây ùn tắc và va chạm trực diện."},
   {scene:2, sign:{t:"o",s:"T:STOP"}, q:"Biển R122 (STOP) có hiệu lực đối với cả xe máy và xe đạp không?", a:"Có, bắt buộc tất cả các phương tiện (kể cả xe thô sơ) phải dừng lại", w:["Chỉ bắt buộc đối với ô tô tải","Xe máy được phép đi thẳng không cần dừng","Chỉ áp dụng khi trời mưa"], e:"Mọi phương tiện tham gia giao thông đều phải chấp hành biển R122."},
@@ -4411,13 +4447,13 @@ const QUESTION_BANK = [
   // Topic 3: Biển hạn chế tốc độ & kích thước (P127, P115, P117)
   {scene:3, sign:{t:"p",s:"T:40"}, q:"Biển tròn viền đỏ nền trắng ghi số 40 (P127) quy định điều gì?", a:"Cấm các loại xe cơ giới chạy vượt quá 40 km/h", w:["Bắt buộc phải chạy nhanh hơn 40 km/h","Khoảng cách tối thiểu giữa hai xe là 40m","Cấm xe nặng quá 40 tấn đi qua"], e:"Biển P127 ghi số 40 quy định tốc độ tối đa cho phép là 40 km/h."},
   {scene:3, sign:{t:"p",s:"T:50"}, q:"Biển hạn chế tốc độ tối đa 50 km/h (P127) có hiệu lực đến khi nào?", a:"Đến nơi đường giao nhau tiếp giáp hoặc gặp biển Hết tốc độ tối đa (DP134); nếu nhiều lệnh cấm cùng hết hiệu lực thì có thể gặp biển DP135", w:["Chỉ có hiệu lực trong vòng 100 mét","Hết hiệu lực ngay sau ngã ba đầu tiên","Chỉ có hiệu lực vào ban ngày"], e:"Biển hạn chế tốc độ tối đa có hiệu lực cho tới khi gặp biển báo hết hiệu lực tương ứng."},
-  {scene:3, sign:{t:"p",s:"T:5t"}, q:"Trước một cây cầu nhỏ ở miền Tây có biển tròn viền đỏ ghi '5t' (P115). Biển này báo hiệu gì?", a:"Cấm các loại xe có tổng trọng lượng (cả xe và hàng) vượt quá 5 tấn đi qua cầu", w:["Tốc độ tối đa qua cầu là 5 km/h","Chiều dài cây cầu là 5 mét","Cấm xe có trên 5 người ngồi"], e:"Biển P115 hạn chế trọng tải toàn bộ xe (bản thân xe cộng hàng hóa) để bảo vệ cầu yếu."},
+  {scene:3, sign:{t:"p",s:"T:10t"}, q:"Trước một cây cầu nhỏ ở miền Tây có biển tròn viền đỏ ghi '10t' (P115). Biển này báo hiệu gì?", a:"Hạn chế trọng tải toàn bộ xe: cấm xe có tổng trọng lượng cả xe và hàng vượt quá 10 tấn đi qua cầu", w:["Tốc độ tối đa qua cầu là 10 km/h","Chiều dài cây cầu là 10 mét","Cấm xe có trên 10 người ngồi"], e:"Biển P115 hạn chế trọng tải toàn bộ xe, gồm trọng lượng bản thân xe và hàng hóa; xe vượt quá 10 tấn không được đi qua."},
   {scene:3, sign:{t:"p",s:"height"}, q:"Gặp biển tròn viền đỏ có hai mũi tên trên dưới và số '4.5m' (P117), xe nào không được phép đi qua?", a:"Xe có chiều cao (tính cả hàng hóa xếp trên xe) vượt quá 4,5 mét", w:["Xe có chiều dài thân xe trên 4,5 mét","Xe chạy tốc độ trên 45 km/h","Xe chở hàng nặng trên 4,5 tấn"], e:"Biển P117 hạn chế chiều cao nhằm tránh va chạm vào dầm cầu vượt, cổng chào hoặc đường dây điện."},
   {scene:3, sign:{t:"p",s:"width"}, q:"Biển tròn viền đỏ có hai mũi tên ngang chỉ vào số '2.5m' (P118) có ý nghĩa gì?", a:"Hạn chế chiều ngang xe: cấm xe rộng quá 2,5 mét đi vào", w:["Giữ khoảng cách với lề đường 2,5 mét","Đường phía trước rộng 2,5 mét","Cấm đỗ xe cách ngã tư 2,5 mét"], e:"Biển P118 hạn chế bề rộng của phương tiện (kể cả hàng hóa) ở nơi đường hẹp, cầu hẹp."},
   {scene:3, sign:{t:"m",s:"T:30"}, q:"Phân biệt biển tròn nền xanh ghi số '30' (R306) với biển tròn viền đỏ ghi số '40' (P127):", a:"Biển nền xanh R306 quy định tốc độ TỐI THIỂU; biển viền đỏ P127 quy định tốc độ TỐI ĐA", w:["Cả hai đều là tốc độ tối đa cho phép","Biển nền xanh chỉ dành cho xe đạp","Biển viền đỏ là tốc độ tối thiểu"], e:"Biển R306 (nền xanh) yêu cầu xe không được chạy chậm hơn tốc độ ghi trên biển khi đường thông thoáng."},
   {scene:3, sign:{t:"p",s:"T:60"}, q:"Trên quốc lộ qua khu vực đông dân cư có biển tốc độ tối đa 60 km/h, trời đang mưa lớn đường trơn. Bạn nên chạy thế nào?", a:"Chạy thấp hơn 60 km/h ở mức an toàn phù hợp với tầm nhìn và mặt đường trơn", w:["Luôn giữ đúng 60 km/h vì biển cho phép","Chạy lên 70 km/h để nhanh thoát khỏi vùng mưa","Bật đèn pha chiếu xa và chạy tối đa"], e:"Tốc độ ghi trên biển là giới hạn tối đa trong điều kiện lý tưởng; khi mưa trơn phải giảm tốc thấp hơn."},
   {scene:3, sign:{t:"p",s:"T:40"}, q:"Đoạn đường trước chợ nông thôn có biển P127 (40 km/h) nhưng lúc sáng sớm đường rất vắng. Bạn được chạy 55 km/h không?", a:"Không, xe cơ giới phải tuân thủ tốc độ tối đa 40 km/h, bất kể đường đông hay vắng", w:["Được chạy 55 km/h nếu chưa tới giờ họp chợ","Được chạy thoải mái nếu không có camera phạt nguội","Chỉ cần giảm tốc khi thấy người qua đường"], e:"Biển báo tốc độ có hiệu lực 24/24 giờ (trừ khi có biển phụ quy định khung giờ riêng)."},
-  {scene:3, sign:{t:"p",s:"T:5t"}, q:"Xe tải nặng 6 tấn (tính cả hàng) gặp biển hạn chế tải trọng 5 tấn (P115) trước cầu yếu. Tài xế nên làm gì?", a:"Dừng lại, không đi qua cầu và tìm tuyến đường khác phù hợp tải trọng", w:["Chạy thật nhanh qua cầu để giảm thời gian đè lên cầu","Đi sát mép cầu bên phải để qua","Tắt máy thả trôi qua cầu"], e:"Chạy xe quá tải trọng cho phép qua cầu yếu có thể gây sập cầu cực kỳ nguy hiểm."},
+  {scene:3, sign:{t:"p",s:"T:10t"}, q:"Xe tải nặng 11 tấn (tính cả hàng) gặp biển hạn chế trọng tải toàn bộ xe 10 tấn (P115) trước cầu yếu. Tài xế nên làm gì?", a:"Dừng lại, không đi qua cầu và tìm tuyến đường khác phù hợp tải trọng", w:["Chạy thật nhanh qua cầu để giảm thời gian đè lên cầu","Đi sát mép cầu bên phải để qua","Tắt máy thả trôi qua cầu"], e:"Biển P115 giới hạn trọng tải toàn bộ xe (cả xe và hàng) ở mức ghi trên biển; xe 11 tấn vượt quá giới hạn 10 tấn nên không được qua cầu."},
   {scene:3, sign:{t:"p",s:"height"}, q:"Khi chở hàng cồng kềnh trên xe ba gác hoặc xe tải, tại sao phải chú ý biển Hạn chế chiều cao (P117)?", a:"Để tránh vướng đứt dây điện võng thấp hoặc kẹt gầm cầu đường bộ/đường sắt", w:["Để tránh gió thổi lật xe","Để không bị che khuất đèn tín hiệu","Để tiết kiệm phí qua trạm"], e:"Nhiều tuyến đường nhánh miền Tây có dây cáp thấp hoặc gầm cầu thấp cần tuân thủ chiều cao."},
 
   // Topic 4: Biển cấm dừng & cấm đỗ xe (P130, P131a, I408, I434a)
@@ -4484,13 +4520,27 @@ const QUESTION_BANK = [
   {scene:9, sign:{t:"g",s:"-"}, q:"Biển hình thoi nền vàng viền trắng (I401) đặt trên tuyến đường bạn đang đi có ý nghĩa gì?", a:"Bắt đầu đoạn đường ưu tiên: xe từ đường nhánh giao cắt phải nhường đường cho bạn", w:["Sắp hết đoạn đường ưu tiên","Cảnh báo đoạn đường đang sửa chữa","Khu vực cấm đỗ xe ngày lẻ"], e:"Biển I401 báo hiệu bạn đang đi trên đường ưu tiên; tuy nhiên vẫn cần giảm tốc quan sát khi qua giao lộ."},
   {scene:9, sign:{t:"i",s:"oneway"}, q:"Biển hình vuông nền xanh dương có mũi tên trắng thẳng đứng chỉ lên (I407a) khác gì biển tròn xanh R301a?", a:"I407a chỉ dẫn Đường một chiều (được rẽ sang đường nhánh hợp lệ); R301a bắt buộc chỉ đi thẳng", w:["I407a cấm tất cả các xe đi vào","R301a là đường hai chiều","Hai biển có ý nghĩa hoàn toàn như nhau"], e:"Trên đường một chiều (I407a), xe không được quay đầu ngược chiều nhưng vẫn được rẽ trái/phải vào đường giao cắt nếu không có biển cấm."},
   {scene:9, sign:{t:"i",s:"pedsq"}, q:"Biển hình vuông nền xanh dương có hình tam giác trắng và người đi bộ qua vạch (I423a) báo hiệu gì?", a:"Chỉ dẫn nơi người đi bộ sang ngang: lái xe phải giảm tốc và nhường đường cho người đi bộ", w:["Cấm người đi bộ sang đường tại đây","Đường dành riêng cho người đi bộ tập thể dục","Khu vực gần bến xe buýt"], e:"Biển I423a đặt ngay tại vị trí vạch kẻ đường dành cho người đi bộ."},
-  {scene:9, sign:{t:"i",s:"fuel"}, q:"Gặp biển chỉ dẫn Trạm xăng phía trước (I428a), nếu muốn rẽ vào đổ xăng bạn cần làm gì?", a:"Bật đèn báo rẽ sớm, giảm tốc độ, quan sát gương và chuyển hướng từ từ", w:["Phanh gấp và tạt ngang đầu xe khác để rẽ vào","Chạy ngược chiều một đoạn cho tới trụ bơm","Đỗ xe chắn ngang lối ra của trạm xăng"], e:"Tạt đầu đột ngột để rẽ vào trạm xăng là lỗi rất hay gây va chạm từ phía sau."},
+  {scene:9, sign:{t:"i",s:"fuel"}, q:"Gặp biển chỉ dẫn Trạm xăng phía trước (I428), nếu muốn rẽ vào đổ xăng bạn cần làm gì?", a:"Bật đèn báo rẽ sớm, giảm tốc độ, quan sát gương và chuyển hướng từ từ", w:["Phanh gấp và tạt ngang đầu xe khác để rẽ vào","Chạy ngược chiều một đoạn cho tới trụ bơm","Đỗ xe chắn ngang lối ra của trạm xăng"], e:"Tạt đầu đột ngột để rẽ vào trạm xăng là lỗi rất hay gây va chạm từ phía sau."},
   {scene:9, sign:{t:"g",s:"-"}, q:"Khi đang chạy xe trên đường có cắm biển Bắt đầu đường ưu tiên (I401), tới ngã tư bạn nên xử lý thế nào?", a:"Vẫn giảm tốc độ nhẹ, quan sát xe từ đường nhánh đề phòng có xe không nhường đường", w:["Tăng tốc hết cỡ vì mình có quyền ưu tiên tuyệt đối","Nhắm mắt chạy thẳng không cần nhìn hai bên","Bấm còi inh ỏi để dẹp đường"], e:"Quyền ưu tiên giúp xác định thứ tự nhường đường, nhưng người lái luôn phải quan sát phòng vệ."},
   {scene:9, sign:{t:"i",s:"oneway"}, q:"Trên đường một chiều có biển I407a, nếu không có biển cấm dừng đỗ, bạn có được đỗ xe ở bên trái đường không?", a:"Không. Luật cấm dừng, đỗ xe ở bên trái đường một chiều; chỉ được dừng, đỗ ở vị trí hợp pháp bên phải và không gây cản trở giao thông", w:["Chỉ được đỗ ở giữa tim đường","Tuyệt đối không được dừng đỗ ở bất kỳ bên nào","Chỉ được đỗ xe quay ngược đầu lại"], e:"Trên đường một chiều không có biển cấm dừng đỗ, xe được đỗ sát lề hai bên theo đúng chiều lưu thông."},
   {scene:9, sign:{t:"i",s:"pedsq"}, q:"Khi thấy người cao tuổi hoặc học sinh đang bước chân xuống vạch sang đường có biển I423a, bạn phải làm gì?", a:"Giảm tốc độ và dừng lại nhường đường cho họ sang hết đường an toàn", w:["Lách nhanh qua phía trước mặt người đi bộ","Bấm còi thúc giục họ chạy nhanh hơn","Dừng xe đè lên giữa vạch kẻ đường"], e:"Phải nhường đường cho người đi bộ đang qua đường tại nơi có vạch kẻ và biển I423a."},
   {scene:9, sign:{t:"i",s:"T:H"}, q:"Biển chỉ dẫn Bệnh viện (I425 - hình vuông xanh chữ H) có ý nghĩa nhắc nhở người lái xe điều gì?", a:"Đi qua khu vực cơ sở y tế: không bấm còi, giảm tốc độ và nhường đường xe cấp cứu", w:["Nơi được phép quay đầu xe tải","Khu vực có trạm dừng nghỉ cao tốc","Cấm tất cả phương tiện đi qua"], e:"Giữ yên tĩnh và tạo lối thông thoáng quanh bệnh viện là quy định bắt buộc."},
   {scene:9, sign:{t:"i",s:"T:P"}, q:"Nhóm biển chỉ dẫn (mã chữ I) thường có đặc điểm nhận dạng chung nào về hình dạng và màu sắc?", a:"Hình vuông hoặc hình chữ nhật, nền màu xanh dương (hoặc xanh lá trên cao tốc), hình vẽ trắng", w:["Hình tròn viền đỏ nền trắng","Hình tam giác đều viền đỏ nền vàng","Hình bát giác màu đỏ"], e:"Biển chỉ dẫn có dạng vuông/chữ nhật nền xanh dương giúp người lái dễ nhận biết thông tin hướng dẫn."},
   {scene:9, sign:{t:"g",s:"-"}, q:"Gặp biển hình thoi vàng có gạch chéo đen cắt ngang (I402), biển này báo hiệu điều gì?", a:"Hết đoạn đường ưu tiên: từ đây trở đi phải tuân thủ quy tắc nhường đường bình thường tại giao lộ", w:["Bắt đầu đoạn đường ưu tiên","Cấm tất cả các xe đi thẳng","Sắp vào đường cao tốc"], e:"Biển I402 báo kết thúc đoạn đường ưu tiên; tới ngã tư tiếp theo cần nhường xe bên phải hoặc theo biển báo."}
+];
+
+// Each scenario question plays its clip before showing the question and answers.
+const SCENARIO_QUESTIONS = [
+  {video:"tinh-huong/tinhhuong1.mp4", q:"Khi xe ô tô đen tiến đến giao lộ có biển cấm rẽ trái và quay đầu xe đặt trên dải phân cách, hành vi nào dưới đây là đúng quy định?", a:"Chấp hành hiệu lệnh biển báo, không rẽ trái và không quay đầu tại vị trí này (chọn hướng đi khác phù hợp)", w:["Bật xi-nhan và rẽ trái/quay đầu ngay tại giao lộ như xe đen trong clip","Dừng hẳn giữa giao lộ chờ xe máy đi hết rồi mới rẽ trái","Lấn sang làn ngược chiều để quay đầu nhanh gọn"], e:"Biển cấm rẽ trái kết hợp quay đầu xe cấm người điều khiển phương tiện thực hiện cả hai thao tác rẽ trái và quay đầu tại khu vực có hiệu lực của biển; việc xe đen rẽ trái/quay đầu như trong clip là vi phạm."},
+  {video:"tinh-huong/tinhhuong2.mp4", q:"Khi tiến gần ngã ba có biển cấm xe ô tô đặt ở nhánh đường bên phải, tài xế ô tô đen cần xử lý như thế nào?", a:"Không đi vào nhánh đường cấm ô tô; quan sát, bật tín hiệu phù hợp và đi thẳng/chuyển hướng theo làn hợp lệ", w:["Rẽ phải thẳng vào nhánh đường có đặt biển cấm xe ô tô","Tăng tốc vượt qua các xe máy để rẽ vào nhánh đường bên phải trước","Đỗ chắn ngang lối vào nhánh đường cấm để cảnh báo xe khác"], e:"Khi gặp biển cấm xe ô tô ở đường nhánh, xe ô tô không được đi vào đoạn đường bị cấm, cần giữ đúng lộ trình cho phép và đảm bảo an toàn với các phương tiện xung quanh."},
+  {video:"tinh-huong/tinhhuong3.mp4", q:"Trong clip, xe ô tô đen đã thực hiện hành vi nào và vì sao không đúng quy định?", a:"Rẽ phải đi vào nhánh đường có biển cấm xe ô tô, vi phạm hiệu lực biển báo cấm", w:["Đi thẳng qua giao lộ đúng làn đường cho phép","Nhường đường cho xe máy rồi mới đi thẳng","Dừng xe trước vạch giao nhau để nhường đường an toàn"], e:"Nhánh đường bên phải có cắm biển cấm ô tô nhưng xe ô tô đen vẫn rẽ vào là đi sai quy định về chấp hành biển báo cấm."},
+  {video:"tinh-huong/tinhhuong4.mp4", q:"Trên đoạn đường có các biển cấm dừng xe và đỗ xe / cấm đỗ xe bên lề phải như trong clip, hành vi dừng xe sát lề phải của ô tô đen thể hiện điều gì?", a:"Hành vi vi phạm quy định cấm dừng/đỗ tại khu vực có biển báo hiệu cấm", w:["Hành vi tuân thủ đúng quy định giao thông đường bộ","Hành vi bắt buộc khi đi trên đường có hai làn xe cùng chiều","Cách xử lý ưu tiên hơn xe máy đang đi cùng chiều"], e:"Bên lề phải có hệ thống biển cấm dừng xe và đỗ xe / cấm đỗ xe; việc ô tô đen dừng lại sát lề phải là không chấp hành biển báo cấm."},
+  {video:"tinh-huong/tinhhuong5.mp4", q:"Khi lưu thông qua nút giao có đảo tròn trung tâm và biển hướng đi vòng theo chiều mũi tên như trong clip, cách đi nào là đúng?", a:"Đi vòng quanh đảo an toàn theo chiều quy định (ngược chiều kim đồng hồ) và nhường đường hợp lý khi nhập/rời vòng xuyến", w:["Đi cắt ngang qua đảo an toàn để rút ngắn quãng đường","Đi ngược chiều vòng quanh đảo (cùng chiều kim đồng hồ) để rẽ nhanh","Dừng hẳn trên phần đường vòng xuyến để chờ các xe khác đi hết"], e:"Tại nút giao có đảo an toàn kèm biển chỉ hướng đi vòng qua đảo, phương tiện phải đi theo đúng chiều mũi tên quy định và chủ động nhường đường, quan sát an toàn khi chuyển hướng rời vòng xuyến."},
+  {video:"tinh-huong/tinhhuong6.mp4", q:"Trong clip, hành vi của xe ô tô đen tại khu vực vòng xuyến gây ra tình huống nguy hiểm nào?", a:"Chuyển hướng/bẻ lái cắt ngang dòng xe đang lưu thông trong vòng xuyến, dễ gây va chạm với xe trắng", w:["Giữ đúng làn và đi vòng quanh đảo an toàn theo chiều quy định","Chủ động giảm tốc và nhường đường cho xe đang đi trong vòng xuyến","Rời vòng xuyến đúng hướng bên phải an toàn"], e:"Khi vào hoặc di chuyển trong vòng xuyến, việc bẻ lái gấp/cắt ngang hướng di chuyển của các xe khác trong vòng xuyến dễ dẫn đến va chạm trực diện hoặc va chạm ngang."},
+  {video:"tinh-huong/tinhhuong7.mp4", q:"Khi thấy biển báo cấm quay đầu xe đặt trước giao lộ như trong clip, người điều khiển phương tiện cần lưu ý điều gì?", a:"Biển cấm quay đầu xe nhưng vẫn cho phép rẽ trái nếu không có biển cấm rẽ trái và đảm bảo an toàn", w:["Biển cấm cả rẽ trái, rẽ phải và đi thẳng qua giao lộ","Được phép quay đầu ngay trước biển báo nếu đường vắng","Chỉ áp dụng cho xe máy, ô tô được tự do quay đầu"], e:"Biển cấm quay đầu xe chỉ cấm thao tác quay đầu lại hướng ngược lại; người lái xe vẫn có thể rẽ trái nếu điều kiện giao thông và biển báo/vạch kẻ đường cho phép."},
+  {video:"tinh-huong/tinhhuong8.mp4", q:"Trong clip, xe ô tô đen tiến đến giao lộ có biển cấm quay đầu xe và thực hiện rẽ trái sang đường nhánh bên trái. Cách xử lý này đúng hay sai và vì sao?", a:"Đúng, vì biển cấm quay đầu xe không cấm rẽ trái, xe đã quan sát và chuyển hướng sang đường nhánh bên trái", w:["Sai, vì có biển cấm quay đầu xe nghĩa là cấm mọi thao tác rẽ sang trái","Sai, vì xe không được rẽ trái khi có xe máy ở giao lộ","Đúng, vì xe đã thực hiện quay đầu xe ngay tại ngã tư"], e:"Biển cấm quay đầu xe không đồng nghĩa với cấm rẽ trái; xe ô tô đen rẽ trái vào đường nhánh mà không thực hiện quay đầu là phù hợp với ý nghĩa của biển báo."},
+  {video:"tinh-huong/tinhhuong9.mp4", q:"Khi gặp biển báo có mũi tên đỏ chỉ hướng đi của mình và mũi tên đen chỉ xe đi ngược chiều qua đoạn cầu/đường hẹp (như ô tô đen ở cuối clip), tài xế cần xử lý thế nào?", a:"Dừng lại/chờ nhường đường cho xe cơ giới đi ngược chiều qua hết đoạn đường/cầu hẹp rồi mới di chuyển vào", w:["Cố gắng vượt lên trước xe trắng để qua cầu hẹp nhanh hơn","Đi sát sang làn ngược chiều để ép xe trắng nhường đường","Dừng xe ngay giữa cầu hẹp để tránh xe đối diện"], e:"Biển báo quy định phải nhường đường cho các phương tiện cơ giới đi ngược chiều qua đoạn đường/cầu hẹp; việc ô tô đen chờ xe trắng đi qua xong mới tiến lên là đúng quy định và an toàn."},
+  {video:"tinh-huong/tinhhuong10.mp4", q:"", a:"", w:["","",""], e:""}
 ];
 
 function applyLang(){
