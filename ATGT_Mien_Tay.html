@@ -63,6 +63,24 @@ h2{font-size:1.5rem;margin:34px 0 14px;border-left:8px solid var(--yel);padding-
 .commons-meta{padding:14px;display:flex;flex-direction:column;flex:1;overflow-wrap:anywhere}
 .sign-id{color:var(--blue);font-weight:800;font-size:1.04rem}.sign-kind{color:#50647e;font-size:.84rem}
 .commons-meta h4{margin:6px 0 12px;font-size:1rem;line-height:1.35;color:var(--navy)}
+.sign-modal{position:fixed;inset:0;z-index:1000;background:rgba(11,28,48,.6);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
+.sign-modal[hidden]{display:none}
+.sign-modal-card{position:relative;width:min(520px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:#fff;border-radius:20px;padding:26px 24px 22px;box-sizing:border-box;box-shadow:0 18px 50px #07172e66;color:#1b2433}
+.sign-modal-close{position:absolute;top:10px;right:10px;width:40px;height:40px;border:0;border-radius:50%;background:#eef5ff;color:#0f2a4a;font-size:1.6rem;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0}
+.sign-modal-close:hover{background:#dbe9ff}
+.sign-modal-close:focus-visible{outline:3px solid #174a96;outline-offset:2px}
+.sign-modal-pic{width:160px;height:160px;margin:4px auto 12px;display:grid;place-items:center;background:#f4f8ff;border:2px solid #c5dcf7;border-radius:16px;padding:12px;box-sizing:border-box}
+.sign-modal-pic img{max-width:100%;max-height:100%;object-fit:contain}
+.sign-modal-code{display:block;text-align:center;font-weight:900;color:#174a96;font-size:.95rem;margin-bottom:4px}
+.sign-modal-name{text-align:center;font-size:1.2rem;line-height:1.35;margin:0 0 12px;color:#0f2a4a}
+.sign-modal-desc{margin:0;font-size:1rem;line-height:1.6;color:#3d526d;text-align:left}
+@media(max-width:480px){
+  .sign-modal{padding:12px}
+  .sign-modal-card{padding:22px 16px 18px;border-radius:16px}
+  .sign-modal-pic{width:128px;height:128px}
+  .sign-modal-name{font-size:1.05rem}
+  .sign-modal-desc{font-size:.95rem}
+}
 .explain{background:none;border:0;padding:8px 0 0;border-top:1px solid #dbe5f2;cursor:pointer;font:600 .9rem inherit;font-weight:bold;color:var(--blue);margin-top:auto;text-align:left;display:flex;justify-content:space-between;align-items:center;font-size:.92rem}
 .explain:after{content:'+';font-size:1.2rem}.explain[aria-expanded=true]:after{content:'−'}
 #explanation{margin-top:14px;background:#eef5ff;padding:15px;border-radius:12px;color:var(--navy)}
@@ -238,6 +256,17 @@ footer{text-align:center;color:#6a7a92;padding:20px;font-size:.9rem}
 </style>
  </head>
  <body>
+  <div id="sign-modal" class="sign-modal" hidden>
+   <div class="sign-modal-card" role="dialog" aria-modal="true" aria-labelledby="sign-modal-name">
+    <button type="button" class="sign-modal-close" id="sign-modal-close" aria-label="Đóng">×</button>
+    <div class="sign-modal-pic">
+     <img id="sign-modal-img" alt="" onerror="imgFallback(this)">
+    </div>
+    <span class="sign-modal-code" id="sign-modal-code"></span>
+    <h3 class="sign-modal-name" id="sign-modal-name"></h3>
+    <p class="sign-modal-desc" id="sign-modal-desc"></p>
+   </div>
+  </div>
   <header>
    <div class="nav">
     <span class="logo" data-en="🚦Traffic Signs">🚦 Biển Báo ATGT </span>
@@ -4220,17 +4249,41 @@ function renderCommonsGallery(){
         <div class="sign-id">${escapeHTML(details.code||t('Chưa rõ mã','Unknown code'))}</div>
         <span class="sign-kind">${escapeHTML(commonsCategoryLabel(item.category))}</span>
         <h4>${escapeHTML(details.name)}</h4>
-        <button class="explain" data-idx="${idx}" aria-expanded="false" aria-controls="explanation">${t('Giải thích','Explanation')}</button>
+        <button class="explain" data-idx="${idx}" aria-expanded="false" aria-controls="sign-modal">${t('Giải thích','Explanation')}</button>
       </div>
     </article>`;
   }).join("")||`<div class="commons-status">${t("Không tìm thấy ảnh biển báo phù hợp.","No matching sign images found.")}</div>`;
   $("gallery-count").textContent=list.length+"/"+commonsImages.length;
   signTotal=list.length;fitStrip();
-  gallery.onclick=e=>{const btn=e.target.closest('.explain');if(!btn)return;const was=opened===btn;closeInfo();if(was)return;
-    const d=commonsSignDetails(list[+btn.dataset.idx]);opened=btn;btn.setAttribute('aria-expanded','true');detailsBox.hidden=false;
-    detailsBox.innerHTML=`<strong>${escapeHTML([d.code,d.name].filter(Boolean).join(' – '))}</strong><br>${escapeHTML(d.description)}`;
-    detailsBox.scrollIntoView({block:'nearest',behavior:'smooth'})};
+  gallery.onclick=e=>{const btn=e.target.closest('.explain');if(!btn)return;const item=list[+btn.dataset.idx];if(item)openSignModal(item,btn)};
 }
+function openSignModal(item,btn){
+  const d=commonsSignDetails(item);
+  const modal=$("sign-modal"),img=$("sign-modal-img");
+  closeInfo();
+  img.dataset.alts=item.alts||"";
+  img.alt=d.name||"";
+  img.src=item.thumb||"";
+  $("sign-modal-code").textContent=d.code||t("Chưa rõ mã","Unknown code");
+  $("sign-modal-name").textContent=d.name||"";
+  $("sign-modal-desc").textContent=d.description||"";
+  opened=btn||null;
+  if(btn)btn.setAttribute("aria-expanded","true");
+  modal.hidden=false;
+  document.body.style.overflow="hidden";
+  $("sign-modal-close").focus({preventScroll:true});
+}
+function closeSignModal(){
+  const modal=$("sign-modal");
+  if(modal.hidden)return;
+  modal.hidden=true;
+  document.body.style.overflow="";
+  if(opened){opened.setAttribute("aria-expanded","false");opened.focus({preventScroll:true})}
+  opened=null;
+}
+$("sign-modal-close").addEventListener("click",closeSignModal);
+$("sign-modal").addEventListener("click",e=>{if(e.target.id==="sign-modal")closeSignModal()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSignModal()});
 function loadLocalSignCatalog(){
   commonsLoading=true;commonsError="";renderCommonsGallery();
   try{
