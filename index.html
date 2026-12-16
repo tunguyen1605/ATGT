@@ -3834,10 +3834,12 @@ document.addEventListener("DOMContentLoaded",function(){
     const question=questions[current];
     if(!optionSets[current]){
       optionSets[current]=shuffled([
-        {text:question.a,correct:true},
-        ...question.w.map(text=>({text,correct:false}))
+        {choiceIndex:-1,correct:true},
+        ...question.w.map((_,index)=>({choiceIndex:index,correct:false}))
       ]);
     }
+    const englishQuestion=question.en||QUESTION_TRANSLATIONS_EN[question.q]||SCENARIO_TRANSLATIONS_EN[question.video];
+    const localized=lang==="en"&&englishQuestion?englishQuestion:question;
     const selected=selectedAnswers[current];
     count.textContent=`${t("Câu","Question")} ${current+1} / ${total}`;
     score.textContent=`${t("Số câu đúng","Correct answers")}: ${selectedAnswers.filter((answer,index)=>answer!==undefined&&optionSets[index][answer].correct).length}`;
@@ -3863,14 +3865,14 @@ document.addEventListener("DOMContentLoaded",function(){
       sign.hidden=false;
       renderQuestionSign(question);
     }
-    text.textContent=question.q;
+    text.textContent=localized.q;
     options.replaceChildren();
 
     optionSets[current].forEach((option,index)=>{
       const button=document.createElement("button");
       button.type="button";
       button.className="opt";
-      button.textContent=option.text;
+      button.textContent=option.correct?localized.a:localized.w[option.choiceIndex];
       button.disabled=selected!==undefined;
       if(selected!==undefined&&option.correct)button.classList.add("ok");
       if(selected===index&&!option.correct)button.classList.add("no");
@@ -3882,7 +3884,7 @@ document.addEventListener("DOMContentLoaded",function(){
       options.appendChild(button);
     });
 
-    feedback.textContent=selected===undefined?"":`${optionSets[current][selected].correct?t("Chính xác! ","Correct! "):t("Chưa chính xác. ","Not quite. ")}${question.e||""}`;
+    feedback.textContent=selected===undefined?"":`${optionSets[current][selected].correct?t("Chính xác! ","Correct! "):t("Chưa chính xác. ","Not quite. ")}${localized.e||""}`;
     previous.disabled=current===0;
     next.disabled=selected===undefined;
     previous.textContent=t("Câu trước","Previous");
@@ -4528,6 +4530,675 @@ const QUESTION_BANK = [
   {scene:9, sign:{t:"i",s:"T:P"}, q:"Nhóm biển chỉ dẫn (mã chữ I) thường có đặc điểm nhận dạng chung nào về hình dạng và màu sắc?", a:"Hình vuông hoặc hình chữ nhật, nền màu xanh dương (hoặc xanh lá trên cao tốc), hình vẽ trắng", w:["Hình tròn viền đỏ nền trắng","Hình tam giác đều viền đỏ nền vàng","Hình bát giác màu đỏ"], e:"Biển chỉ dẫn có dạng vuông/chữ nhật nền xanh dương giúp người lái dễ nhận biết thông tin hướng dẫn."},
   {scene:9, sign:{t:"g",s:"-"}, q:"Gặp biển hình thoi vàng có gạch chéo đen cắt ngang (I402), biển này báo hiệu điều gì?", a:"Hết đoạn đường ưu tiên: từ đây trở đi phải tuân thủ quy tắc nhường đường bình thường tại giao lộ", w:["Bắt đầu đoạn đường ưu tiên","Cấm tất cả các xe đi thẳng","Sắp vào đường cao tốc"], e:"Biển I402 báo kết thúc đoạn đường ưu tiên; tới ngã tư tiếp theo cần nhường xe bên phải hoặc theo biển báo."}
 ];
+
+const QUESTION_TRANSLATIONS_EN = {
+  "Gặp biển tròn nền đỏ có gạch ngang màu trắng ở giữa (biển P102), người lái xe phải làm gì?": {
+    q: "What must a driver do upon encountering a red circular sign with a horizontal white stripe in the middle (sign P102)?",
+    a: "Do not enter the road in the direction indicated by the sign",
+    w: ["You may enter if the road is empty", "You may turn in to make a U-turn immediately", "It prohibits only cars; motorcycles may proceed normally"],
+    e: "Sign P102 (No Entry in the opposite direction) prohibits all types of vehicles from entering in the indicated direction, except priority vehicles as provided by law."
+  },
+  "Biển tròn viền đỏ nền trắng có hình xe máy màu đen ở giữa (P104) có ý nghĩa gì?": {
+    q: "What does a red-ringed circular sign with a white background and a black motorcycle symbol (P104) mean?",
+    a: "Motorcycles are prohibited from entering this road section, except priority vehicles as provided",
+    w: ["It is a road reserved exclusively for motorcycles", "It warns that many motorcycles are ahead", "It permits motorcycles to travel at a maximum of 40 km/h"],
+    e: "Sign P104 prohibits motorcycles from entering, except priority vehicles and mopeds with engine capacity below 50 cc as provided."
+  },
+  "Khi gặp biển cấm xe tải (P106a), phương tiện nào KHÔNG được phép đi vào?": {
+    q: "When encountering the no-trucks sign (P106a), which vehicles are not permitted to enter?",
+    a: "All truck types are prohibited; the sign also applies to tractors and specialized motorcycles, except priority vehicles as provided",
+    w: ["Bicycles and pedestrians", "Two-wheeled motorcycles", "Passenger cars with four seats"],
+    e: "Sign P106a prohibits trucks from entering the road section ahead."
+  },
+  "Biển P111b có hình xe ba bánh có động cơ (dạng xe lam) trong vòng tròn viền đỏ báo hiệu điều gì?": {
+    q: "What does sign P111b indicate when it shows a motorized three-wheeled vehicle (such as a xe lam) inside a red circular border?",
+    a: "It prohibits motorized three-wheeled vehicles such as xe lam, motorized rickshaws, and motorized trailers from entering; it is not a sign for non-motorized three-wheeled vehicles (P111d)",
+    w: ["It marks a collection point for three-wheeled cargo vehicles", "It permits only three-wheeled vehicles to enter during off-peak hours", "It warns of a slippery road"],
+    e: "Sign P111b prohibits nonstandard three-wheeled vehicles and motorized trailers from entering to prevent congestion on narrow roads."
+  },
+  "Biển tròn viền đỏ có hình chiếc kèn bị gạch chéo (P128) yêu cầu người lái xe điều gì?": {
+    q: "What does a red circular sign showing a crossed-out horn (P128) require drivers to do?",
+    a: "Do not use the horn within the area where the sign applies",
+    w: ["Sound only one short horn signal", "Sound the horn continuously at intersections", "It indicates a toll station ahead"],
+    e: "Sign P128 prohibits horn use and is commonly posted near hospitals, schools, and densely populated areas."
+  },
+  "Ứng dụng bản đồ trên điện thoại chỉ bạn rẽ vào con đường có đặt biển P102 (Cấm đi ngược chiều). Bạn xử lý thế nào?": {
+    q: "If a map application tells you to turn onto a road with sign P102 (No Entry) installed, how should you respond?",
+    a: "Always obey sign P102 and find another route",
+    w: ["Drive close to the roadside because the map says to do so", "Sound the horn to ask for passage, then drive against traffic", "Enter only when no traffic police officer is visible"],
+    e: "Traffic-sign instructions always have greater legal authority than directions from a map application."
+  },
+  "Biển tròn viền đỏ có hình người đi bộ màu đen ở giữa (P112) có ý nghĩa gì?": {
+    q: "What does a red circular sign with a black pedestrian symbol in the center (P112) mean?",
+    a: "Pedestrians are prohibited from entering this road section",
+    w: ["Pedestrians have priority for crossing", "It is a road reserved exclusively for pedestrians", "It is a school zone with children nearby"],
+    e: "Sign P112 prohibits pedestrians from crossing or walking through, commonly on footbridges, highways, and underpasses."
+  },
+  "Gặp biển tròn viền đỏ có hình chiếc xe đạp ở giữa (P110a), người đi xe đạp phải làm gì?": {
+    q: "When encountering a red-ringed circular sign showing a bicycle (P110a), what must a cyclist do?",
+    a: "Do not ride a bicycle into the road section ahead",
+    w: ["Walk the bicycle along the middle of the road", "Ride a bicycle there only at night", "Use the lane together with cars"],
+    e: "Sign P110a prohibits bicycles from entering."
+  },
+  "Biển tròn viền đỏ có hình ô tô con nhìn từ phía trước (P103a) cấm loại xe nào?": {
+    q: "Which vehicles are prohibited by sign P103a, a red circular sign showing the front view of a passenger car?",
+    a: "Cars are prohibited from entering; this is not a sign prohibiting two-wheeled motorcycles",
+    w: ["It prohibits only buses and coaches", "It prohibits all bicycles and motorcycles", "It prohibits only trucks over 5 tonnes"],
+    e: "Sign P103a prohibits cars and three-wheeled motorcycles, but two-wheeled motorcycles are still permitted."
+  },
+  "Biển P109 (hình máy kéo trong vòng tròn viền đỏ) thường đặt ở đường đê, đường nông thôn miền Tây có ý nghĩa gì?": {
+    q: "What does sign P109 (a tractor shown inside a red circular border), commonly posted on dikes and rural roads in the Mekong Delta, mean?",
+    a: "Tractors with either pneumatic or tracked wheels are prohibited from passing",
+    w: ["It is an area reserved for agricultural machinery", "It warns of a construction site ahead", "It limits vehicle height to 4.5 m"],
+    e: "Sign P109 prohibits tractors to protect weak road surfaces and small bridges."
+  },
+  "Trước ngã tư có đặt biển tròn viền đỏ, mũi tên rẽ trái màu đen bị gạch chéo đỏ (P123a). Bạn được phép đi hướng nào?": {
+    q: "Before an intersection with a red circular sign showing a red-crossed black left-turn arrow (P123a), which directions may you take?",
+    a: "Proceed straight, turn right, or make a U-turn if no U-turn prohibition sign is present",
+    w: ["Turn left if no oncoming vehicle is present", "Turn left only and do not proceed straight", "Stop at the intersection"],
+    e: "Sign P123a prohibits left turns at the intersection ahead, while straight travel, right turns, and U-turns remain permitted unless another prohibition applies."
+  },
+  "Biển P123b (mũi tên rẽ phải bị gạch chéo đỏ trong vòng tròn viền đỏ) có hiệu lực tại đâu?": {
+    q: "Where does sign P123b apply, showing a red-crossed right-turn arrow inside a red circular border?",
+    a: "At the intersection ahead of the sign",
+    w: ["Along the entire road for 5 km", "Only during peak hours", "Only for trucks and buses"],
+    e: "Sign P123b prohibits right turns immediately at the intersection ahead of the sign."
+  },
+  "Gặp biển Cấm rẽ trái (P123a) tại ngã tư, bạn có được phép quay đầu xe lại không?": {
+    q: "At an intersection with a No Left Turn sign (P123a), may you make a U-turn?",
+    a: "Yes, if no No U-Turn sign is installed at that location",
+    w: ["No; a no-left-turn sign also prohibits U-turns", "Only if the vehicle is pushed across the line", "Yes, if the turn indicator is activated early"],
+    e: "Under QCVN 41:2019/BGTVT, P123a no longer prohibits U-turns; sign P124a or P124c must be added to prohibit U-turning."
+  },
+  "Bạn muốn vào một con đường bên phải nhưng đầu ngã ba có biển Cấm rẽ phải (P123b). Cách đi đúng luật là gì?": {
+    q: "If you want to enter a road on the right but sign P123b (No Right Turn) is posted at the start of the junction, what is the legal way to proceed?",
+    a: "Continue straight and find another lawful route to circle back",
+    w: ["Stop at the junction, wait until traffic clears, and turn right", "Use the sidewalk to enter the side road", "Switch off the engine and push the vehicle across the prohibited turn"],
+    e: "Obey the no-right-turn sign and choose a lawful detour."
+  },
+  "Biển Cấm rẽ trái (P123a) có áp dụng đối với xe mô tô hai bánh không?": {
+    q: "Does the No Left Turn sign (P123a) apply to two-wheeled motorcycles?",
+    a: "Yes, it applies to all vehicles except priority vehicles",
+    w: ["No, motorcycles may turn left freely", "Only passenger cars and trucks", "Only electric bicycles"],
+    e: "Sign P123a has no supplementary vehicle-type restriction, so it applies to all road vehicles."
+  },
+  "Khi tới giao lộ có biển Cấm rẽ phải (P123b), một xe phía trước bật xi-nhan phải định rẽ vào. Bạn nên làm gì?": {
+    q: "At an intersection with a No Right Turn sign (P123b), if the vehicle ahead indicates a right turn, what should you do?",
+    a: "Slow down, maintain a safe distance, and do not follow it into the prohibited turn",
+    w: ["Honk continuously and overtake on the right", "Turn right behind the vehicle to save time", "Stop in the middle of the intersection to warn the driver"],
+    e: "Maintaining a safe following distance helps prevent a collision if the vehicle ahead brakes suddenly after noticing the prohibition."
+  },
+  "Tại sao tại nhiều nút giao cầu hoặc bến phà miền Tây thường đặt biển Cấm rẽ trái (P123a)?": {
+    q: "Why is the No Left Turn sign (P123a) frequently installed at bridge intersections or ferry terminals in the Mekong Delta?",
+    a: "To prevent traffic conflicts from vehicles crossing the flow and to reduce congestion",
+    w: ["Because the road on the left is flooded", "To give priority to vehicles traveling in the opposite direction", "Because the road on the left is a dead end"],
+    e: "No-left-turn restrictions reduce conflicting movements at narrow intersections."
+  },
+  "Nếu trên cột biển Cấm rẽ phải (P123b) có gắn thêm biển phụ hình ô tô tải, biển có hiệu lực với ai?": {
+    q: "If a supplementary sign showing a truck is attached below the No Right Turn sign (P123b), whom does the restriction apply to?",
+    a: "Only trucks are prohibited from turning right; motorcycles and passenger cars may turn right",
+    w: ["All vehicles are prohibited from turning right", "Only motorcycles are prohibited from turning right", "Trucks are prohibited from proceeding straight"],
+    e: "The supplementary sign limits the types of vehicles subject to the main prohibition."
+  },
+  "Bạn đang đi trên đường và thấy biển P123a đặt trước một ngã ba. Sau khi đi qua ngã ba đó, tới ngã tư tiếp theo (không có biển) bạn có được rẽ trái không?": {
+    q: "While traveling, you pass sign P123a before a T-junction. At the next four-way intersection with no sign, may you turn left?",
+    a: "Yes, unless a prohibition sign or road marking prohibits it at that next intersection",
+    w: ["No, sign P123a applies along the entire route", "Only if you stay close to the left roadside", "Only after stopping to ask local residents"],
+    e: "Sign P123a applies only at the intersection immediately ahead of the location where it is installed."
+  },
+  "Phân biệt biển Cấm rẽ phải (P123b) và biển Chỉ được rẽ phải (R301b) như thế nào?": {
+    q: "How do you distinguish the No Right Turn sign (P123b) from the Right Turn Only sign (R301b)?",
+    a: "P123b is a white circular sign with a red border and a crossed-out symbol (prohibition); R301b is a blue circular sign with a white arrow (mandatory)",
+    w: ["The two signs have exactly the same shape", "P123b is a yellow triangle and R301b is a square", "P123b applies only to pedestrians"],
+    e: "Prohibition signs have a red border and crossed-out symbol; mandatory instructions have a blue circular shape."
+  },
+  "Biển tròn viền đỏ nền trắng có mũi tên quay đầu bị gạch chéo đỏ (P124a) có ý nghĩa gì?": {
+    q: "What does a white circular sign with a red border and a red-crossed U-turn arrow (P124a) mean?",
+    a: "It prohibits U-turns for all types of vehicles",
+    w: ["It prohibits left turns but allows U-turns", "It allows U-turns when the road is wide", "It marks a designated U-turn location"],
+    e: "Sign P124a prohibits all vehicles from making a U-turn at the sign's location."
+  },
+  "Biển hình bát giác (8 cạnh) màu đỏ có chữ STOP màu trắng ở giữa (R122) yêu cầu gì?": {
+    q: "What does a red octagonal sign with the word STOP in white (R122) require?",
+    a: "All vehicles must stop completely before the stop line, check for safety, and then proceed",
+    w: ["Only reduce speed to 20 km/h and proceed", "Stop only if vehicles are present on the main road", "It indicates a rest-stop area"],
+    e: "Sign R122 (Stop) requires every vehicle to stop completely, even if the crossing appears empty."
+  },
+  "Tại nơi có đặt biển Cấm quay đầu xe (P124a), người lái xe có được phép rẽ trái không?": {
+    q: "At a location with a No U-Turn sign (P124a), may the driver turn left?",
+    a: "Yes, if no No Left Turn sign is installed at that location",
+    w: ["No; a U-turn prohibition also prohibits left turns", "Only at night", "Only after proceeding straight for another 2 km"],
+    e: "Sign P124a prohibits U-turn maneuvers only and does not prohibit left turns."
+  },
+  "Khi gặp biển STOP (R122) tại nút giao đường nhánh ra quốc lộ, vị trí dừng xe đúng là ở đâu?": {
+    q: "When encountering an R122 STOP sign at a junction where a side road meets a national highway, where should the vehicle stop?",
+    a: "Stop completely before the stop line or, if no line exists, before the sign",
+    w: ["Stop in the middle of the national highway", "Cross the pedestrian line so that visibility is better", "No stop is needed if hazard lights are switched on"],
+    e: "Stopping before the line ensures visibility and does not obstruct priority traffic."
+  },
+  "Biển hình vuông nền xanh dương có mũi tên quay đầu màu trắng (I409) khác gì với biển P124a?": {
+    q: "How does sign I409, a blue square with a white U-turn arrow, differ from sign P124a?",
+    a: "I409 indicates a location where U-turning is permitted; P124a prohibits U-turning",
+    w: ["I409 prohibits U-turns while P124a permits them", "Both signs prohibit U-turns", "I409 applies only to buses"],
+    e: "Blue square or rectangular guide sign I409 indicates a safe, permitted U-turn location."
+  },
+  "Bạn lỡ đi quá lối rẽ khoảng 20m và gặp biển Cấm quay đầu (P124a1). Bạn nên xử lý thế nào?": {
+    q: "If you pass the intended turn by about 20 m and encounter a No U-Turn sign (P124a1), how should you proceed?",
+    a: "Continue straight to a location where a U-turn is indicated or to a lawful intersection",
+    w: ["Make an immediate U-turn in front of the sign", "Reverse in the lane against the direction of travel", "Use the sidewalk to make a U-turn"],
+    e: "Do not make a U-turn where prohibited or reverse in a way that endangers vehicles behind."
+  },
+  "Tại giao lộ có biển STOP (R122), xe phía trước đã dừng và đi qua. Xe của bạn đi ngay sau đó có cần dừng lại không?": {
+    q: "At an intersection with a STOP sign (R122), if the vehicle ahead has stopped and proceeded, must your vehicle stop as well?",
+    a: "Yes, it must stop completely before the line, check the area, and only then proceed",
+    w: ["No, follow the vehicle ahead", "Sound the horn and proceed", "A slight speed reduction is sufficient"],
+    e: "Every vehicle approaching a STOP sign must independently perform the full stop maneuver."
+  },
+  "Vì sao ở đầu cầu hoặc trong hầm chui thường đặt biển Cấm quay đầu xe (P124a)?": {
+    q: "Why is a No U-Turn sign (P124a) commonly installed at the ends of bridges or inside underpasses?",
+    a: "Because the road is narrow and visibility is limited, while a U-turn would obstruct traffic and cause a collision",
+    w: ["Because the road surface is too slippery", "To reduce vehicle fuel consumption", "Because horn use is prohibited in those areas"],
+    e: "Making a U-turn on a narrow road or at a bridge end can cause congestion and head-on collisions."
+  },
+  "Biển R122 (STOP) có hiệu lực đối với cả xe máy và xe đạp không?": {
+    q: "Does sign R122 (STOP) apply to both motorcycles and bicycles?",
+    a: "Yes, all vehicles, including non-motorized vehicles, must stop",
+    w: ["Only trucks", "Motorcycles may proceed straight without stopping", "It applies only in rainy weather"],
+    e: "Every vehicle participating in traffic must comply with sign R122."
+  },
+  "Trên đường có dải phân cách cứng giữa hai chiều xe, gặp biển P124a tại chỗ mở dải phân cách thì bạn phải làm gì?": {
+    q: "On a road with a solid median divider, what must you do when encountering sign P124a at an opening in the divider?",
+    a: "Do not make a U-turn through that opening",
+    w: ["Make a U-turn if riding a motorcycle", "Make a U-turn if someone signals for you", "Reverse through the opening"],
+    e: "An opening in the median with sign P124a is intended only for the other direction of travel or priority vehicles."
+  }
+};
+
+Object.assign(QUESTION_TRANSLATIONS_EN, {
+  "Biển tròn viền đỏ nền trắng ghi số 40 (P127) quy định điều gì?": {
+    q: "What does the circular red-border, white-background sign showing the number 40 (P127) mean?",
+    a: "Motor vehicles are prohibited from exceeding 40 km/h.",
+    w: ["Drivers must exceed 40 km/h.", "The minimum required distance between two vehicles is 40 m.", "Vehicles weighing more than 40 tons are prohibited."],
+    e: "Sign P127 specifies a maximum permissible speed of 40 km/h."
+  },
+  "Biển hạn chế tốc độ tối đa 50 km/h (P127) có hiệu lực đến khi nào?": {
+    q: "Where does a 50 km/h maximum-speed restriction sign (P127) cease to apply?",
+    a: "At the next intersecting road or upon encountering the end-of-speed-limit sign DP134; if several prohibitions end together, sign DP135 may be encountered.",
+    w: ["It applies only within 100 metres.", "It ends immediately after the next junction.", "It applies only during daytime."],
+    e: "A maximum-speed restriction remains in effect until the corresponding end-of-restriction sign or another designated endpoint."
+  },
+  "Trước một cây cầu nhỏ ở miền Tây có biển tròn viền đỏ ghi '10t' (P115). Biển này báo hiệu gì?": {
+    q: "What does the circular red-border sign marked \"10t\" (P115) indicate before a small bridge?",
+    a: "It restricts the vehicle's gross weight, including the vehicle and its load: vehicles exceeding 10 metric tons may not cross the bridge.",
+    w: ["The maximum speed across the bridge is 10 km/h.", "The bridge is 10 metres long.", "Vehicles carrying more than 10 people are prohibited."],
+    e: "Sign P115 restricts gross vehicle weight, including both the vehicle and its cargo; vehicles over 10 metric tons are prohibited."
+  },
+  "Gặp biển tròn viền đỏ có hai mũi tên trên dưới và số '4.5m' (P117), xe nào không được phép đi qua?": {
+    q: "If you encounter a circular red-border sign with upward and downward arrows and the number \"4.5m\" (P117), which vehicles are prohibited?",
+    a: "Vehicles whose height, including the cargo stacked on them, exceeds 4.5 metres.",
+    w: ["Vehicles longer than 4.5 metres.", "Vehicles traveling faster than 45 km/h.", "Vehicles carrying more than 4.5 metric tons."],
+    e: "Sign P117 restricts vehicle height to prevent collisions with bridge undersides, gate arches, or overhead cables."
+  },
+  "Biển tròn viền đỏ có hai mũi tên ngang chỉ vào số '2.5m' (P118) có ý nghĩa gì?": {
+    q: "What does a circular red-border sign with two horizontal arrows pointing toward \"2.5m\" (P118) mean?",
+    a: "It restricts vehicle width: vehicles wider than 2.5 metres, including their load, are prohibited.",
+    w: ["Keep 2.5 metres from the roadside.", "The road ahead is 2.5 metres wide.", "Parking within 2.5 metres of an intersection is prohibited."],
+    e: "Sign P118 restricts vehicle width at locations with narrow roads or bridges."
+  },
+  "Phân biệt biển tròn nền xanh ghi số '30' (R306) với biển tròn viền đỏ ghi số '40' (P127):": {
+    q: "How does the circular blue sign showing \"30\" (R306) differ from the circular red-border sign showing \"40\" (P127)?",
+    a: "The blue sign R306 sets a minimum speed, whereas the red-border sign P127 sets a maximum speed.",
+    w: ["Both signs set maximum permissible speeds.", "The blue sign applies only to bicycles.", "The red-border sign sets a minimum speed."],
+    e: "Sign R306 has a blue background and requires vehicles not to travel below the indicated speed when road conditions are clear."
+  },
+  "Trên quốc lộ qua khu vực đông dân cư có biển tốc độ tối đa 60 km/h, trời đang mưa lớn đường trơn. Bạn nên chạy thế nào?": {
+    q: "If a 60 km/h maximum-speed sign is posted on a highway through a populated area, but heavy rain has made the road slippery, how should you drive?",
+    a: "Drive below 60 km/h at a safe speed appropriate for visibility and the slippery road.",
+    w: ["Always maintain exactly 60 km/h because that is permitted.", "Accelerate to 70 km/h to leave the rainy area sooner.", "Use high beams and drive at the maximum speed."],
+    e: "The posted limit is the maximum under ideal conditions; in rain or on a slippery road, drivers must reduce their speed."
+  },
+  "Đoạn đường trước chợ nông thôn có biển P127 (40 km/h) nhưng lúc sáng sớm đường rất vắng. Bạn được chạy 55 km/h không?": {
+    q: "May you drive at 55 km/h on a rural-market road with a P127 speed limit of 40 km/h if the road is nearly empty early in the morning?",
+    a: "No. Motor vehicles must comply with the 40 km/h maximum regardless of whether the road is busy or empty.",
+    w: ["You may drive at 55 km/h before market hours.", "You may drive freely if there are no speed cameras.", "You need to slow down only when pedestrians are present."],
+    e: "Speed-limit signs apply 24 hours a day unless a supplementary sign specifies a particular time period."
+  },
+  "Xe tải nặng 11 tấn (tính cả hàng) gặp biển hạn chế trọng tải toàn bộ xe 10 tấn (P115) trước cầu yếu. Tài xế nên làm gì?": {
+    q: "If an 11-ton truck, including its cargo, encounters a P115 sign limiting gross vehicle weight to 10 tons before a weak bridge, what should the driver do?",
+    a: "Stop, do not cross the bridge, and find another route suitable for the truck's weight.",
+    w: ["Cross the bridge quickly to reduce the load time on it.", "Cross close to the bridge's right edge.", "Turn off the engine and coast across the bridge."],
+    e: "Sign P115 limits gross vehicle weight, including the vehicle and its cargo, to the displayed value; an 11-ton vehicle exceeds the 10-ton limit."
+  },
+  "Khi chở hàng cồng kềnh trên xe ba gác hoặc xe tải, tại sao phải chú ý biển Hạn chế chiều cao (P117)?": {
+    q: "Why must drivers of three-wheel cargo vehicles or trucks carrying bulky loads pay attention to a height-restriction sign (P117)?",
+    a: "To avoid snagging or cutting low-hanging overhead wires or becoming stuck under road or railway bridges.",
+    w: ["To prevent wind from overturning the vehicle.", "To avoid obscuring traffic signals.", "To save toll fees."],
+    e: "Many rural roads have low cables or low bridge undersides that require compliance with height restrictions."
+  },
+  "Biển tròn nền xanh, viền đỏ và có hai đường chéo đỏ tạo thành chữ X (P130) có ý nghĩa gì?": {
+    q: "What does a circular blue sign with a red border and two red diagonal strokes forming an X (P130) mean?",
+    a: "It prohibits both stopping and parking.",
+    w: ["It prohibits parking only and permits stopping briefly.", "It indicates a place where stopping or parking is permitted in an emergency.", "It prohibits going straight and turning left."],
+    e: "Sign P130 prohibits all stopping and parking, except for vehicles granted priority under the regulations."
+  },
+  "Biển tròn nền xanh, viền đỏ và chỉ có MỘT gạch chéo đỏ (P131a) khác gì so với biển có chữ X (P130)?": {
+    q: "How does the circular blue, red-border sign with one red diagonal stroke (P131a) differ from the X sign (P130)?",
+    a: "P131a prohibits parking only and still permits a temporary stop to pick up or drop off passengers; P130 prohibits both stopping and parking.",
+    w: ["The two signs have exactly the same meaning.", "P131a prohibits stopping but permits overnight parking.", "P131a applies to motorcycles only, not cars."],
+    e: "One red diagonal stroke (P131a) means no parking; an X with two strokes (P130) means no stopping or parking."
+  },
+  "Trước cổng chợ hoặc cổng trường có biển Cấm dừng và đỗ xe (P130). Bạn dừng xe máy 1 phút để mua đồ có vi phạm không?": {
+    q: "Is stopping a motorcycle for one minute to shop near a market or school entrance where a no-stopping-and-no-parking sign (P130) is posted a violation?",
+    a: "Yes, because P130 prohibits every temporary stop, even a brief one.",
+    w: ["No, if you remain on the motorcycle with the engine running.", "No, if you switch on the hazard warning lights.", "You may stop for less than five minutes."],
+    e: "Sign P130 strictly prohibits all temporary stops and parking within the area where it applies."
+  },
+  "Gặp biển chỉ dẫn Bến xe buýt (I434a), người đi xe máy hoặc ô tô cá nhân cần lưu ý điều gì?": {
+    q: "What should a motorcycle or private-car driver remember upon encountering a bus-stop sign (I434a)?",
+    a: "They must not stop or park their private vehicle in a way that obstructs the bus boarding and alighting area.",
+    w: ["They may park there free of charge when no bus is present.", "They must stop and yield to every motorcycle.", "The area is reserved for ride-hailing motorcycles."],
+    e: "Parking personal vehicles at a bus stop blocks buses from entering and leaving safely and creates a traffic hazard."
+  },
+  "Biển hình vuông nền xanh dương có chữ 'P' màu trắng ở giữa (I408) báo hiệu điều gì?": {
+    q: "What does a square blue sign with a white letter \"P\" (I408) indicate?",
+    a: "A place where parking is permitted.",
+    w: ["Parking is prohibited on odd-numbered days.", "Vehicles are prohibited from entering.", "A toll station is ahead."],
+    e: "Sign I408 identifies an approved parking area or parking lot along or off the carriageway."
+  },
+  "Trên đoạn đường có biển Cấm đỗ xe (P131a), hành động nào sau đây ĐƯỢC PHÉP thực hiện?": {
+    q: "On a road section marked by a no-parking sign (P131a), which of the following actions is permitted?",
+    a: "Stopping briefly while a passenger gets out and then moving away immediately.",
+    w: ["Locking the vehicle and entering a café for 15 minutes.", "Parking beside the curb for the whole morning.", "Leaving a motorcycle in the roadway while shopping at a market."],
+    e: "Under a P131a no-parking sign, a temporary stop is permitted, but parking the vehicle is not."
+  },
+  "Biển Cấm dừng và đỗ xe (P130) thường có hiệu lực ở phía nào của đường?": {
+    q: "On which side of the road does a no-stopping-and-no-parking sign (P130) generally apply?",
+    a: "On the roadway side where the sign is installed.",
+    w: ["On both road edges even if only one sign is installed.", "Only in the middle of the carriageway.", "Only on the pavement."],
+    e: "A no-stopping-or-parking sign applies to the side of the road on which it is placed."
+  },
+  "Khi đỗ xe tại nơi có biển chỉ dẫn Nơi đỗ xe (I408), bạn cần đỗ xe như thế nào?": {
+    q: "How should you park where a parking-area sign (I408) is posted?",
+    a: "Park neatly within the marked parking spaces without encroaching on the lane used by moving traffic.",
+    w: ["Park sideways and occupy two spaces.", "Park tightly against another vehicle without leaving any clearance.", "Park across a pedestrian crossing."],
+    e: "Parking within marked spaces maintains order and protects other road users."
+  },
+  "Trên cầu, đoạn đường cong hoặc gần đầu dốc bị che khuất tầm nhìn, hay trong phạm vi 5 m từ mép đường giao nhau, người lái xe có được dừng hoặc đỗ xe không?": {
+    q: "Are drivers permitted to stop or park on bridges, on curves or near the crest of hills where visibility is obscured, or within 5 metres of an intersection?",
+    a: "No. Stopping or parking is prohibited in these locations; on a bridge, it is permitted only if traffic organization arrangements allow it.",
+    w: ["Yes, because the road surface in these areas is prone to subsidence.", "Yes, because the area is shaded.", "Yes, because it does not damage the road markings."],
+    e: "Stopping or parking at bridge ends and intersections commonly causes congestion and accidents."
+  },
+  "Biển hình vuông nền xanh dương có chữ 'H' màu trắng (I425) báo hiệu sắp đến đâu và bạn phải lưu ý gì?": {
+    q: "What destination does a square blue sign with a white letter \"H\" (I425) indicate, and what precautions should you take?",
+    a: "A hospital is ahead. Slow down, remain quiet, do not sound the horn, and yield to emergency vehicles.",
+    w: ["A hotel or guesthouse is ahead.", "Parking is freely permitted.", "An expressway area is ahead."],
+    e: "Sign I425 provides advance direction to a hospital or medical clinic; noise should be minimized and ambulances given priority."
+  },
+  "Biển tròn viền đỏ nền trắng có hình hai ô tô song song (xe bên trái màu đỏ - P125) báo hiệu điều gì?": {
+    q: "What does a red-border, white-background circular sign showing two side-by-side cars (P125) indicate?",
+    a: "It prohibits motor vehicles from overtaking one another, except for two-wheeled motorcycles and mopeds.",
+    w: ["The road has two lanes carrying traffic in the same direction.", "Overtaking on the right is permitted.", "Two vehicles are about to collide."],
+    e: "Sign P125 prohibits motor vehicles from overtaking during the section where it applies."
+  },
+  "Biển tròn viền đỏ có hình xe tải màu đen bên phải và xe con màu đỏ bên trái (P126) có ý nghĩa gì?": {
+    q: "What does a circular red-border sign showing a black truck on the right and a red passenger car on the left (P126) mean?",
+    a: "It prohibits trucks whose certified carrying capacity is over 3,500 kg from overtaking other motor vehicles, while two-wheeled motorcycles and mopeds may still overtake.",
+    w: ["Passenger cars are prohibited from overtaking trucks.", "Both passenger cars and trucks are prohibited from overtaking.", "The road is reserved for trucks to overtake."],
+    e: "Sign P126 prohibits qualifying trucks from overtaking other vehicles; passenger cars may still overtake when safe."
+  },
+  "Biển tròn nền trắng có ba vạch chéo màu đen cắt ngang hình hai ô tô mờ (DP133) báo hiệu gì?": {
+    q: "What does a circular white sign with three black diagonal strokes across two faded car silhouettes (DP133) indicate?",
+    a: "The overtaking prohibition has ended; vehicles may overtake when it is safe to do so.",
+    w: ["A section where overtaking is prohibited begins.", "The road ahead is under construction and slippery.", "All vehicles are prohibited from entering."],
+    e: "Sign DP133 marks the end of a preceding overtaking prohibition."
+  },
+  "Gặp biển cảnh báo Chỗ ngoặt nguy hiểm vòng sang phải (W201b - tam giác vàng viền đỏ), người lái xe cần làm gì?": {
+    q: "What should a driver do upon encountering a red-bordered yellow triangular danger sign indicating a sharp right-hand bend (W201b)?",
+    a: "Reduce speed before entering the bend, drive to the right, and do not overtake.",
+    w: ["Accelerate and take the bend close to the left edge.", "Sound the horn continuously and overtake the vehicle ahead in the bend.", "Brake suddenly in the middle of the bend."],
+    e: "This sharp bend beside a canal may have obscured visibility, so the driver must never cross lanes or overtake."
+  },
+  "Biển tam giác vàng viền đỏ hình ô tô sát mép nước (W215a) cảnh báo nguy hiểm gì?": {
+    q: "What danger does the red-bordered yellow triangular sign depicting a car near water (W215a) warn about?",
+    a: "A road beside a river, canal, stream, or deep drop that may lack adequate barriers.",
+    w: ["A ferry crossing ahead.", "Flooding by tidal water ahead.", "An automatic car-wash area."],
+    e: "Sign W215a instructs drivers to reduce speed and maintain a safe distance from the edge."
+  },
+  "Ngay cả khi chưa tới biển Cấm vượt (P125), trường hợp nào sau đây tuyệt đối KHÔNG được vượt xe?": {
+    q: "Even before reaching a P125 no-overtaking sign, in which situations is overtaking absolutely prohibited?",
+    a: "On a narrow bridge with one lane, on a blind bend or crest, and on a pedestrian crossing.",
+    w: ["On a straight road with clear visibility.", "When the vehicle ahead is signaling a left turn and has yielded.", "On a wide road with two lanes carrying traffic in the same direction."],
+    e: "Traffic law prohibits overtaking where visibility is obscured, at crests or blind sections, on narrow bridges, and at intersections."
+  },
+  "Sau khi đi qua biển Hết cấm vượt (DP133), bạn có được phép vượt ngay lập tức mà không cần quan sát không?": {
+    q: "After passing the end-of-no-overtaking sign (DP133), may you begin overtaking immediately without checking the road?",
+    a: "No. You may overtake only when the road ahead is clear and no oncoming vehicle is approaching.",
+    w: ["Yes, because the sign permits overtaking freely.", "Yes, even into the opposing lane when a vehicle is approaching.", "Yes, by overtaking on the right."],
+    e: "Sign DP133 removes the prohibition, but the overtaking maneuver must still satisfy all safety conditions."
+  },
+  "Biển tam giác vàng viền đỏ hình ô tô có vệt bánh xe ngoằn ngoèo (W222a) báo hiệu gì?": {
+    q: "What does the red-bordered yellow triangular sign depicting a car with a serpentine tire mark (W222a) indicate?",
+    a: "Slippery road. Reduce speed and avoid sudden braking or steering.",
+    w: ["A road with several consecutive bends.", "A vehicle-driving exhibition area.", "A road with many deep potholes."],
+    e: "Sign W222a warns of reduced surface grip caused by rain, mud, moss, or other slippery conditions."
+  },
+  "Biển tam giác vàng viền đỏ có dấu chấm than (!) ở giữa (W244) nhắc nhở điều gì?": {
+    q: "What does the red-bordered yellow triangular sign with an exclamation mark in the center (W244) warn about?",
+    a: "A section of road where accidents frequently occur, requiring heightened concentration and reduced speed.",
+    w: ["A vehicle inspection station ahead.", "A cul-de-sac ahead.", "A bridge under repair."],
+    e: "Sign W244 is installed at traffic accident hotspots to alert drivers to exercise special caution."
+  },
+  "Khi gặp biển cảnh báo Dốc xuống nguy hiểm (W219) ở chân cầu lớn miền Tây, bạn nên điều khiển xe thế nào?": {
+    q: "How should you control a vehicle when encountering a dangerous downhill-grade warning sign (W219) near the base of a large bridge?",
+    a: "Reduce speed before descending, use a low gear, and do not turn off the engine and coast downhill.",
+    w: ["Release the clutch or switch off the engine and let the vehicle coast to save fuel.", "Accelerate sharply to pass a truck on the downhill section.", "Apply the brakes repeatedly while traveling at high speed."],
+    e: "Using a low gear provides engine braking and helps prevent brake overheating or loss of control when descending."
+  }
+});
+
+Object.assign(QUESTION_TRANSLATIONS_EN, {
+  "Biển tam giác vàng viền đỏ có hình hàng rào chắn ở giữa (W210) báo hiệu điều gì?": {
+    q: "What does the yellow triangular sign with a red border and a barrier gate (W210) indicate?",
+    a: "An upcoming level crossing with a barrier gate",
+    w: ["An upcoming construction zone with a road barrier", "An upcoming ferry bridge with a barrier", "A dead end with a barricade"],
+    e: "Sign W210 warns of a level crossing between a public road and a railway that has a barrier."
+  },
+  "Biển tam giác vàng viền đỏ có hình đầu tàu hỏa ở giữa (W211) khác gì với biển hình hàng rào (W210)?": {
+    q: "How does the yellow triangular sign with a red border showing a train (W211) differ from the barrier-gate sign (W210)?",
+    a: "W211 warns of a level crossing without a barrier, while W210 warns of one with a barrier",
+    w: ["W211 is for tourist trains only", "W210 is more dangerous because it has no gatekeeper", "The two signs have exactly the same meaning"],
+    e: "At W211, where there is no barrier, the driver must slow down or stop and carefully observe both directions before crossing the railway."
+  },
+  "Khi gặp biển W210 và thấy chuông reo, đèn đỏ nhấp nháy, rào chắn đang hạ xuống. Bạn phải làm gì?": {
+    q: "When approaching a W210 sign and hearing the bell while the red lights flash and the barrier lowers, what must you do?",
+    a: "Stop completely before the stop line and never drive around or under the barrier",
+    w: ["Accelerate and cross quickly before the barrier fully lowers", "Stop directly on the railway track to wait", "Sound the horn and signal the train to slow down"],
+    e: "Driving around a railway barrier is extremely dangerous and may result in severe penalties."
+  },
+  "Biển tam giác vàng viền đỏ có hình cột đèn tín hiệu 3 màu (W209) báo hiệu điều gì?": {
+    q: "What does the yellow triangular sign with a red border showing a three-color traffic signal (W209) indicate?",
+    a: "An upcoming intersection controlled by traffic lights",
+    w: ["An area selling lighting equipment", "A section of road with street lights operating throughout the day", "An area with dense fog"],
+    e: "Sign W209 warns drivers that they are approaching an intersection controlled by traffic signals so they can slow down in advance."
+  },
+  "Tại đường ngang giao đường sắt không có rào chắn (biển W211), nếu thấy tàu đang tới gần thì phải dừng cách ray gần nhất tối thiểu bao nhiêu mét?": {
+    q: "At an ungated railway crossing (sign W211), if a train is approaching, how many meters away from the nearest rail must you stop at minimum?",
+    a: "At least 5 meters from the nearest rail",
+    w: ["Stop 0.5 meters from the rail", "Stop directly on the first rail", "Only 1 meter from the rail is required"],
+    e: "The regulation requires stopping at least 5 meters from the nearest rail to maintain a safe distance."
+  },
+  "Đoàn tàu vừa chạy qua nhưng đèn đỏ đường sắt vẫn nhấp nháy và rào chắn chưa mở lên. Bạn nên làm gì?": {
+    q: "A train has just passed, but the railway red lights are still flashing and the barrier has not risen. What should you do?",
+    a: "Continue waiting until the lights stop flashing and the barrier is fully raised",
+    w: ["Raise the barrier yourself", "Pass through a gap beside the barrier", "Follow the motorbike in front that has already gone around it"],
+    e: "Another train may be approaching from the opposite direction, so it is absolutely necessary not to cross the barrier too early."
+  },
+  "Biển tam giác vàng viền đỏ có hình dấu cộng (+) màu đen (W205a) báo hiệu gì?": {
+    q: "What does the yellow triangular sign with a red border showing a black plus sign (+) (W205a) indicate?",
+    a: "An upcoming intersection of roads with equal priority (a crossroads)",
+    w: ["An upcoming hospital or medical station", "An intersection with a priority road", "An area with a roundabout"],
+    e: "Sign W205a warns of an upcoming equal-priority crossroads, requiring drivers to slow down and yield to vehicles from the right."
+  },
+  "Biển tam giác vàng viền đỏ hình chữ T ngược (W205d) báo hiệu điều gì?": {
+    q: "What does the yellow triangular sign with a red border shaped like an upside-down T (W205d) indicate?",
+    a: "An upcoming T-junction",
+    w: ["A road leading to a dead end ahead", "No left or right turns ahead", "An area with parking spaces"],
+    e: "Sign W205d warns that a side road is intersecting ahead to form a T-junction."
+  },
+  "Biển tam giác vàng viền đỏ có 3 mũi tên nối tiếp thành vòng tròn màu đen (W206) khác gì biển tròn nền xanh (R303)?": {
+    q: "How does the yellow triangular sign with a red border and three arrows forming a circular pattern (W206) differ from the blue circular sign (R303)?",
+    a: "W206 is a warning sign for an upcoming roundabout, while R303 is a mandatory sign requiring vehicles to follow the roundabout",
+    w: ["W206 prohibits entering the roundabout", "R303 applies only to trucks", "Both signs are guide signs"],
+    e: "A yellow triangular sign provides advance warning, while a blue circular sign is placed at the junction and requires compliance with the indicated direction."
+  },
+  "Biển tam giác vàng viền đỏ có hình người đang xúc đất (W227) nhắc người tham gia giao thông điều gì?": {
+    q: "What does the yellow triangular sign with a red border showing a person operating an excavator (W227) remind road users?",
+    a: "The road ahead is under construction or repair; slow down and follow the marked lanes or detours",
+    w: ["A public park or green area", "Pedestrians are prohibited from crossing", "A construction-material staging area where parking is permitted"],
+    e: "Sign W227 warns of a work zone where workers and construction machinery are operating."
+  },
+  "Biển tam giác vàng viền đỏ có hình cây cầu vồng trên mặt nước (W212) cảnh báo gì?": {
+    q: "What does the yellow triangular sign with a red border showing an arched bridge over water (W212) warn about?",
+    a: "A narrow bridge ahead whose deck has room for only one lane of traffic",
+    w: ["A bridge reserved for pedestrians", "A bridge motorcycles are prohibited from crossing", "A tourist boat terminal"],
+    e: "Sign W212 warns of a narrow bridge; vehicles must slow down and yield to vehicles that have already entered the bridge."
+  },
+  "Biển tam giác vàng viền đỏ có hình chiếc phà trên sóng nước (W217) báo hiệu sắp đến đâu?": {
+    q: "What does the yellow triangular sign with a red border showing a ferry on waves (W217) indicate?",
+    a: "An upcoming ferry or cable ferry landing",
+    w: ["An area where boats are prohibited", "A flooded road that cannot be used", "An international container port"],
+    e: "Sign W217 warns that a ferry landing is ahead, so drivers must reduce speed and wait in an orderly line."
+  },
+  "Gặp biển tam giác vàng viền đỏ có hình hai em nhỏ đang chạy (W225), bạn phải xử lý thế nào?": {
+    q: "When you encounter a yellow triangular sign with a red border showing two children running (W225), how should you proceed?",
+    a: "Slow down, watch carefully, and be prepared to stop because the road is near a school entrance",
+    w: ["Sound the horn loudly to make students get out of the way", "Speed through before school lets out", "Stop in the middle of the road to pick up children"],
+    e: "Sign W225 warns that children often cross the road near a school or daycare."
+  },
+  "Phân biệt biển tam giác vàng hình người đi bộ (W224) với biển vuông nền xanh hình người đi bộ (I423a):": {
+    q: "How do the yellow triangular pedestrian sign (W224) and the blue square pedestrian sign (I423a) differ?",
+    a: "W224 warns of an upcoming pedestrian crossing, while I423a indicates the exact location of the crossing",
+    w: ["W224 prohibits pedestrians from crossing", "I423a is intended only for cyclists", "The two signs are placed on the same post and mean the same thing"],
+    e: "The warning sign W224 is placed before the crossing to prompt drivers to slow down; the guide sign I423a is placed directly at the crossing."
+  },
+  "Biển tam giác vàng viền đỏ có hai vạch đen thu hẹp ở giữa (W203a) báo hiệu điều gì?": {
+    q: "What does the yellow triangular sign with a red border and two inward-curving black lines (W203a) indicate?",
+    a: "The road narrows on both sides; slow down and take turns with oncoming vehicles",
+    w: ["An upcoming multi-lane expressway", "A one-way road ahead", "The end of a narrow-road section"],
+    e: "Sign W203a warns that the road ahead narrows suddenly."
+  },
+  "Trên các tuyến đường nông thôn miền Tây, biển tam giác vàng có hình con bò (W230) nhắc bạn điều gì?": {
+    q: "On rural roads in the Mekong Delta, what does the yellow triangular sign showing a cow (W230) remind you about?",
+    a: "Livestock such as buffalo or cattle may cross the road; slow down and do not sound the horn loudly",
+    w: ["A livestock farm is ahead and vehicles are prohibited", "A cattle market is ahead", "Livestock transport by motorcycle is prohibited"],
+    e: "Sounding the horn loudly may frighten buffalo or cattle and cause them to run unpredictably, leading to a crash."
+  },
+  "Biển tam giác vàng viền đỏ có hình người đi xe đạp (W226a) báo hiệu nguy hiểm gì?": {
+    q: "What hazard does the yellow triangular sign with a red border showing a cyclist (W226a) indicate?",
+    a: "An upcoming road section where cyclists may enter from a side road",
+    w: ["A road section where bicycles are prohibited", "A road reserved for bicycle racing", "A public bicycle parking area"],
+    e: "It is commonly encountered near schools and rural side roads where students may ride bicycles onto the main road."
+  },
+  "Biển tam giác vàng viền đỏ có hai mũi tên ngược chiều nhau (W204) đặt ở cuối đường một chiều có ý nghĩa gì?": {
+    q: "What does the yellow triangular sign with a red border showing two opposing arrows (W204), placed at the end of a one-way road, mean?",
+    a: "The one-way road is ending, and two-way traffic with opposing vehicles is ahead",
+    w: ["Vehicles may turn around freely", "Traffic in both directions is prohibited", "The road ahead is reserved for buses"],
+    e: "Sign W204 reminds drivers to keep close to the right side of their lane because oncoming vehicles are ahead."
+  },
+  "Khi tới cầu hẹp có biển W212 và thấy một xe tải nhỏ đang đi từ phía bên kia lên cầu, bạn đang đi xe máy nên làm gì?": {
+    q: "When approaching a narrow bridge marked W212 and seeing a small truck entering the bridge from the opposite side, what should you do if riding a motorcycle?",
+    a: "Stop before the bridge entrance at a safe position and yield until the vehicle already on the bridge has crossed",
+    w: ["Try to squeeze past along the bridge rail", "Honk to make the truck reverse", "Accelerate and race across the bridge first"],
+    e: "Yielding to a vehicle that has already entered a narrow bridge is a mandatory safety rule."
+  },
+  "Tại bến phà có biển W217, khi phà vừa cập bến nhưng nhân viên chưa hạ cầu dẫn và chưa ra hiệu lệnh, bạn nên làm gì?": {
+    q: "At a ferry landing marked W217, when the ferry has docked but staff have not lowered the loading ramp or given a signal, what should you do?",
+    a: "Remain in position and wait for the ferry staff to lower the ramp safely and give instructions before moving",
+    w: ["Drive onto the ferry immediately to claim the best spot", "Keep the engine running and rev it while waiting near the water", "Cut through the line of waiting vehicles"],
+    e: "Following the ferry staff's instructions helps prevent skidding, falling into the river, and collisions."
+  }
+});
+
+Object.assign(QUESTION_TRANSLATIONS_EN, {
+  "Biển tròn nền xanh dương có mũi tên màu trắng chỉ thẳng đứng lên trên (R301a) yêu cầu gì?": {
+    q: "What does a blue circular sign with a white arrow pointing straight upward (R301a) require?",
+    a: "Vehicles may proceed only straight ahead; they may not turn left, turn right, or make a U-turn.",
+    w: ["It indicates a one-way road ahead", "It indicates a priority road where vehicles may proceed straight at high speed", "It warns of an uphill section ahead"],
+    e: "Sign R301a is a mandatory sign requiring all vehicles to proceed straight ahead."
+  },
+  "Biển tròn nền xanh dương có mũi tên trắng bẻ góc sang phải (R301b) bắt buộc người lái xe làm gì?": {
+    q: "What must a driver do when encountering a blue circular sign with a white arrow turning right (R301b)?",
+    a: "Turn right only; proceeding straight or turning left is prohibited.",
+    w: ["Proceed straight or turn right as desired", "Do not turn right at the intersection", "It indicates the direction to a gas station"],
+    e: "Sign R301b is mandatory, requiring vehicles to turn right."
+  },
+  "Tại giao lộ có biển tròn nền xanh dương mũi tên trắng bẻ góc sang trái (R301c), hướng nào được phép đi?": {
+    q: "At an intersection with a blue circular sign showing a white arrow turning left (R301c), which direction is permitted?",
+    a: "Turn left only; proceeding straight or turning right is not permitted.",
+    w: ["Proceed straight only", "Turn left or right", "Turning left is prohibited"],
+    e: "Sign R301c is a mandatory sign requiring vehicles to turn left."
+  },
+  "Biển tròn nền xanh dương có các mũi tên trắng chạy vòng tròn ngược chiều kim đồng hồ (R303) yêu cầu gì?": {
+    q: "What is required by a blue circular sign with white arrows circulating counterclockwise (R303)?",
+    a: "Vehicles must circulate around the traffic island in the direction indicated by the arrows.",
+    w: ["Turn left across the roundabout", "Make a U-turn freely", "It warns that the circular road is slippery"],
+    e: "Sign R303 is placed at roundabout intersections and requires vehicles to circulate in the direction of the arrows."
+  },
+  "Gặp biển tròn nền xanh dương có mũi tên trắng chỉ chéo xuống bên phải (R302a) đặt trước dải phân cách, bạn phải đi thế nào?": {
+    q: "How must you proceed when encountering a blue circular sign with a white arrow diagonally pointing down to the right (R302a), placed before a central divider?",
+    a: "Go around to the right to avoid the obstacle.",
+    w: ["Go around to the left of the obstacle", "Stop before the obstacle", "Turn right onto a side road"],
+    e: "Sign R302a directs traffic to go around an obstacle or traffic island on the right."
+  },
+  "Biển R304 (hình xe đạp màu trắng trên nền xanh) quy định loại đường nào?": {
+    q: "What type of road or lane does sign R304, which shows a white bicycle on a blue background, designate?",
+    a: "A road or lane for human-powered vehicles, not bicycles only. Motor vehicles may not enter this designated lane or road.",
+    w: ["It prohibits bicycles from entering this road", "It warns of bicycles crossing ahead", "It indicates free bicycle parking"],
+    e: "Sign R304 is a mandatory sign designating a lane or road reserved for bicycles."
+  },
+  "Biển tròn nền xanh dương có hình người đi bộ màu trắng (R305) quy định điều gì?": {
+    q: "What does a blue circular sign showing a white pedestrian (R305) indicate?",
+    a: "A road reserved exclusively for pedestrians; motor vehicles and human-powered vehicles may not enter.",
+    w: ["It prohibits pedestrians from entering", "Pedestrians must give way to vehicles here", "It is a pedestrian crossing area near a school"],
+    e: "Sign R305 designates a road or pedestrian street reserved solely for pedestrians."
+  },
+  "Biển R301a (Chỉ được đi thẳng) nếu đặt ở SAU ngã tư thì có hiệu lực như thế nào?": {
+    q: "If sign R301a (Proceed Straight) is placed after an intersection, how does it apply?",
+    a: "Vehicles may not turn left, turn right, or make a U-turn from after the sign until the next intersection.",
+    w: ["It applies only at the intersection behind the sign", "It allows unlimited U-turns", "It no longer applies"],
+    e: "When placed before an intersection, the sign applies at that intersection; when placed after an intersection, it applies along the entire section behind the sign."
+  },
+  "Khi điều khiển xe đi vào vòng xuyến có biển R303 (không có biển báo nhường đường khác), bạn phải nhường đường cho xe nào?": {
+    q: "When entering a roundabout marked by sign R303 and no other yield sign is present, to which vehicles must you yield?",
+    a: "Yield to vehicles coming from the left, meaning vehicles already traveling within the roundabout.",
+    w: ["Yield to vehicles from the right", "Do not yield to any vehicle", "Yield only to large trucks"],
+    e: "At an R303-marked roundabout, enter only after yielding to vehicles coming from the left that are already in the roundabout."
+  },
+  "Quan sát hai ví dụ P102 và R301a: sự khác nhau cơ bản về hình dáng và màu sắc giữa nhóm Biển cấm (P) và Biển hiệu lệnh (R) là gì?": {
+    q: "Compare signs P102 and R301a. What is the basic difference in shape and color between Prohibition (P) signs and Mandatory (R) signs?",
+    a: "Mandatory signs are blue circles with white symbols, while prohibition signs are white circles with red borders.",
+    w: ["Mandatory signs are yellow triangles", "Prohibition signs are blue squares", "The two groups use the same colors"],
+    e: "Quick identification: a blue circle means obey a requirement; a red-bordered circle means a prohibition."
+  },
+  "Biển hình thoi nền vàng viền trắng (I401) đặt trên tuyến đường bạn đang đi có ý nghĩa gì?": {
+    q: "What does a white-bordered yellow diamond sign (I401) indicate when placed along the road you are traveling on?",
+    a: "It marks the beginning of a priority road, requiring vehicles from intersecting or side roads to yield to you.",
+    w: ["It marks the end of a priority road", "It warns of road repair work", "It indicates an odd-even parking restriction"],
+    e: "Sign I401 indicates that you are traveling on a priority road, but you should still slow down and observe traffic at intersections."
+  },
+  "Biển hình vuông nền xanh dương có mũi tên trắng thẳng đứng chỉ lên (I407a) khác gì biển tròn xanh R301a?": {
+    q: "How does a blue square sign with a white arrow pointing straight upward (I407a) differ from the blue circular sign R301a?",
+    a: "I407a indicates a one-way road on which turning into a valid side road is permitted, while R301a mandates proceeding straight only.",
+    w: ["I407a prohibits all vehicles from entering", "R301a indicates a two-way road", "The two signs have exactly the same meaning"],
+    e: "On a one-way road marked I407a, U-turns are prohibited, but left or right turns into intersecting roads are permitted unless another prohibition sign applies."
+  },
+  "Biển hình vuông nền xanh dương có hình tam giác trắng và người đi bộ qua vạch (I423a) báo hiệu gì?": {
+    q: "What does a blue square sign showing a white triangle and a pedestrian crossing marked lines (I423a) indicate?",
+    a: "It identifies a pedestrian crossing where drivers must slow down and yield to pedestrians.",
+    w: ["It prohibits pedestrians from crossing there", "It is a road reserved for organized recreational walking", "It indicates an area near a bus station"],
+    e: "Sign I423a is placed at the location of a marked pedestrian crossing."
+  },
+  "Gặp biển chỉ dẫn Trạm xăng phía trước (I428), nếu muốn rẽ vào đổ xăng bạn cần làm gì?": {
+    q: "When you see the upcoming gas station guidance sign (I428), what should you do if you want to turn into the station?",
+    a: "Activate your turn signal early, slow down, check the mirrors, and change direction gradually.",
+    w: ["Brake suddenly and cut across another vehicle to enter", "Drive the wrong way for a stretch toward the pump", "Park across the station exit"],
+    e: "Making a sudden cut into a gas station is a common cause of rear-end collisions."
+  },
+  "Khi đang chạy xe trên đường có cắm biển Bắt đầu đường ưu tiên (I401), tới ngã tư bạn nên xử lý thế nào?": {
+    q: "When driving on a road marked by the Start of Priority Road sign (I401), how should you proceed at an intersection?",
+    a: "Slow slightly and observe vehicles from side roads in case they fail to yield.",
+    w: ["Accelerate as fast as possible because you have absolute priority", "Proceed with no observation of either side", "Sound the horn loudly to clear the road"],
+    e: "Priority determines the order of right of way, but drivers must always observe the road defensively."
+  },
+  "Trên đường một chiều có biển I407a, nếu không có biển cấm dừng đỗ, bạn có được đỗ xe ở bên trái đường không?": {
+    q: "On a one-way road marked I407a, may you park on the left side if there is no stopping or parking prohibition?",
+    a: "No. The law prohibits stopping or parking on the left side of a one-way road; stopping or parking is permitted only in lawful locations on the right side and must not obstruct traffic.",
+    w: ["Parking is permitted only in the middle of the road", "Stopping or parking is absolutely prohibited on either side", "Parking is permitted only after turning the vehicle around"],
+    e: "On a one-way road without a stopping or parking prohibition sign, vehicles may park close to the curb on both sides in the correct direction of travel."
+  },
+  "Khi thấy người cao tuổi hoặc học sinh đang bước chân xuống vạch sang đường có biển I423a, bạn phải làm gì?": {
+    q: "What must you do when you see an elderly person or a student stepping onto a marked crossing with sign I423a?",
+    a: "Slow down and stop to yield so they can cross safely.",
+    w: ["Quickly swerve across the pedestrian's path", "Sound the horn and urge them to move faster", "Stop the vehicle across the middle of the crossing"],
+    e: "Drivers must yield to pedestrians crossing at a marked crossing with sign I423a."
+  },
+  "Biển chỉ dẫn Bệnh viện (I425 - hình vuông xanh chữ H) có ý nghĩa nhắc nhở người lái xe điều gì?": {
+    q: "What does the Hospital guidance sign (I425—a blue square with the letter H) remind drivers to do?",
+    a: "When passing a medical facility, do not sound the horn, reduce speed, and yield to emergency vehicles.",
+    w: ["It indicates a location where truck U-turns are permitted", "It indicates a rest area on a highway", "It prohibits all vehicles from passing"],
+    e: "Maintaining quiet and keeping the passage around a hospital clear is mandatory."
+  },
+  "Nhóm biển chỉ dẫn (mã chữ I) thường có đặc điểm nhận dạng chung nào về hình dạng và màu sắc?": {
+    q: "What common shape and color characteristics identify the guidance sign group (code I)?",
+    a: "They are square or rectangular, with blue backgrounds—or green backgrounds on expressways—and white symbols.",
+    w: ["They are red-bordered circular signs with white backgrounds", "They are equilateral red-bordered yellow triangles", "They are red octagons"],
+    e: "Guidance signs are usually square or rectangular with blue backgrounds, making them easy for drivers to recognize as informational signs."
+  },
+  "Gặp biển hình thoi vàng có gạch chéo đen cắt ngang (I402), biển này báo hiệu điều gì?": {
+    q: "What does a yellow diamond sign with a black diagonal stripe across it (I402) indicate?",
+    a: "It marks the end of the priority road; after this point, follow normal right-of-way rules at intersections.",
+    w: ["It marks the beginning of a priority road", "It prohibits all vehicles from proceeding straight", "It indicates an approaching expressway"],
+    e: "Sign I402 marks the end of the priority road; at the next intersection, yield to vehicles on the right or follow other applicable signs."
+  }
+});
+
+const SCENARIO_TRANSLATIONS_EN = {
+  "tinh-huong/tinhhuong1.mp4": {
+    q: "As the black car reaches the intersection with a sign prohibiting left turns and U-turns above the median, which action is correct?",
+    a: "Comply with the sign, do not turn left or make a U-turn there, and choose another suitable route",
+    w: ["Turn on the turn signal and turn left or make a U-turn at the intersection as the black car does in the clip", "Stop completely in the middle of the intersection, wait for the motorcycle to pass, and then turn left", "Drive onto the oncoming lane to make a quick U-turn"],
+    e: "A no-left-turn sign combined with a no-U-turn sign prohibits both actions wherever the sign applies. The black car’s left turn or U-turn in the clip therefore constitutes a violation."
+  },
+  "tinh-huong/tinhhuong2.mp4": {
+    q: "When approaching a junction where a no-cars sign is placed on the right-hand branch road, how should the black car’s driver proceed?",
+    a: "Do not enter the prohibited branch, observe the surroundings, signal appropriately, and continue straight or turn along a permitted lane",
+    w: ["Turn right directly into the branch road where the no-cars sign is located", "Accelerate to pass the motorcycles and enter the right-hand branch first", "Stop across the entrance to the prohibited branch to warn other vehicles"],
+    e: "When a no-cars sign is displayed on a branch road, cars are prohibited from entering that road. The driver must follow a permitted route and remain alert to surrounding vehicles."
+  },
+  "tinh-huong/tinhhuong3.mp4": {
+    q: "In the clip, what maneuver did the black car perform, and why was it incorrect?",
+    a: "It turned right into the branch road with a no-cars sign, violating the sign",
+    w: ["It went straight through the intersection while staying in the correct lane", "It gave way to the motorcycle and then continued straight", "It stopped before the junction markings to yield safely"],
+    e: "The right-hand branch road has a no-cars sign, but the black car still entered it, breaching the traffic-sign restriction."
+  },
+  "tinh-huong/tinhhuong4.mp4": {
+    q: "On a section of road with no-stopping and no-parking signs along the right-hand curb, as shown in the clip, what does the black car demonstrate by stopping by the curb?",
+    a: "A violation of the rules prohibiting stopping or parking in the signed area",
+    w: ["Compliance with the traffic regulations", "Required behavior on a road with two lanes running in the same direction", "A handling action that takes priority over motorcycles traveling in the same direction"],
+    e: "The right-hand curb is covered by no-stopping and no-parking signs. The black car’s decision to stop close to the curb does not comply with those restrictions."
+  },
+  "tinh-huong/tinhhuong5.mp4": {
+    q: "How should a vehicle proceed through an intersection with a central traffic island and a sign showing the route around it?",
+    a: "Circle the island safely in the indicated direction—counterclockwise—and yield appropriately when entering or leaving the roundabout",
+    w: ["Cut directly across the island to shorten the journey", "Travel around the island in the opposite direction—clockwise—to turn more quickly", "Stop completely within the roundabout to wait for the other vehicles"],
+    e: "At an intersection with a traffic island and directional sign, vehicles must travel around the island in the indicated direction and yield and monitor the road safely when leaving the roundabout."
+  },
+  "tinh-huong/tinhhuong6.mp4": {
+    q: "What dangerous situation does the black car’s action at the roundabout in the clip create?",
+    a: "Turning or cutting across the flow of vehicles already in the roundabout, potentially colliding with the white car",
+    w: ["Keeping to the correct lane and circling the island in the required direction", "Reducing speed and yielding to vehicles already in the roundabout", "Leaving the roundabout safely toward the right"],
+    e: "When entering or moving through a roundabout, suddenly turning or cutting across vehicles already circulating can readily cause a head-on or side collision."
+  },
+  "tinh-huong/tinhhuong7.mp4": {
+    q: "What should a driver remember when encountering a no-U-turn sign before an intersection, as shown in the clip?",
+    a: "The sign prohibits U-turns but still permits a left turn if no left-turn sign applies and the maneuver is safe",
+    w: ["The sign prohibits all left turns, right turns, and straight-through travel at the intersection", "A U-turn may be made immediately before the sign when the road is clear", "The restriction applies only to motorcycles, so cars may make U-turns freely"],
+    e: "A no-U-turn sign prohibits reversing direction; it does not prohibit turning left if traffic conditions and road signs or markings allow it."
+  },
+  "tinh-huong/tinhhuong8.mp4": {
+    q: "In the clip, the black car approaches an intersection with a no-U-turn sign and turns left into the left-hand branch road. Is this correct, and why?",
+    a: "It is correct because the no-U-turn sign does not prohibit left turns, and the car observed the road and changed direction into the branch",
+    w: ["It is incorrect because a no-U-turn sign prohibits every maneuver to the left", "It is incorrect because the car cannot turn left while motorcycles are at the intersection", "It is correct because the car made a U-turn at the junction"],
+    e: "A no-U-turn sign is not the same as a no-left-turn sign. The black car turned left into the branch road without reversing its direction, so its action is consistent with the sign."
+  },
+  "tinh-huong/tinhhuong9.mp4": {
+    q: "When facing a sign with a red arrow showing the driver’s direction and a black arrow showing opposing traffic at a narrow bridge or section of road—as with the black car near the end of the clip—how should the driver proceed?",
+    a: "Stop and wait for the oncoming motor vehicle to pass through the narrow section or across the bridge before proceeding",
+    w: ["Attempt to beat the white car across the narrow bridge", "Move onto the oncoming lane to force the white car to yield", "Stop in the middle of the narrow bridge to avoid the approaching vehicle"],
+    e: "The sign establishes priority for vehicles traveling in the opposite direction through the narrow road or bridge. The black car correctly waits until the white car has passed before moving forward."
+  }
+};
 
 // Each scenario question plays its clip before showing the question and answers.
 const SCENARIO_QUESTIONS = [
