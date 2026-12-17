@@ -256,6 +256,19 @@ footer{text-align:center;color:#6a7a92;padding:20px;font-size:.9rem}
 @media(max-width:640px){.qintro{padding:12px}.qintro .chibi{flex-basis:auto}.qintro .chibi svg{width:120px}.qintro .start-row .btn{flex:1}.qintro .pick{flex-wrap:nowrap}.qintro .pick button{flex:1 1 0;font-size:.85rem;padding:8px 6px}.qintro .pick button svg{width:64px}}
 @media(max-width:600px){.ctl{flex-wrap:wrap;gap:6px}#rg{min-width:0;flex:1}.ctl .btn{padding:10px 12px}}
 @media(max-width:600px){#commons-gallery .commons-meta{padding:9px}#commons-gallery .commons-meta h4{font-size:.91rem}#commons-gallery .commons-image{height:104px}#commons-gallery .commons-image>*{max-height:84px}#commons-gallery .sign-kind{font-size:.78rem}}
+.image-search-hint{margin:0 0 14px;color:#3d526d;font-size:.95rem;line-height:1.5}
+.image-search-controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.image-search-upload{cursor:pointer;display:inline-flex;align-items:center}
+.image-search-status{font-size:.9rem;color:#174a96;font-weight:600}
+.image-search-stage{margin-bottom:14px;border:2px solid #c5dcf7;border-radius:16px;padding:10px;background:#f4f8ff;display:flex;justify-content:center}
+.image-search-stage canvas{max-width:100%;height:auto;border-radius:10px;display:block}
+.image-search-results{display:grid;gap:10px}
+.image-search-match{display:flex;align-items:center;gap:12px;border:1px solid #c5dcf7;border-radius:14px;padding:10px 14px;background:#fff;cursor:pointer;text-align:left;font:inherit;width:100%}
+.image-search-match:hover{background:#eef5ff}
+.image-search-match .sign-id{font-weight:900;color:#174a96;min-width:70px}
+.image-search-match .conf{margin-left:auto;font-size:.85rem;color:#6c7f99}
+.image-search-match.unmatched{cursor:default;border-style:dashed;color:#6c7f99}
+.image-search-empty{color:#6c7f99;font-size:.9rem;margin:0}
 </style>
  </head>
  <body>
@@ -318,6 +331,21 @@ footer{text-align:center;color:#6a7a92;padding:20px;font-size:.9rem}
       </button>
      </div>
      <div id="explanation" hidden aria-live="polite"></div>
+    </div>
+    <h3 class="subheading" data-en="Search by photo">Tìm biển báo bằng hình ảnh</h3>
+    <div class="card" id="image-search-card">
+     <p class="image-search-hint" data-en="Upload or take a photo of a real sign. An AI model (YOLOv8n) runs right in your browser and looks up the matching sign in the catalog above.">Tải lên hoặc chụp ảnh biển báo ngoài đời thật. Mô hình AI (YOLOv8n) chạy ngay trên trình duyệt của bạn và tự tra cứu biển báo khớp trong danh mục phía trên.</p>
+     <div class="image-search-controls">
+      <label class="btn alt image-search-upload">
+       <span data-en="Choose / take photo">Chọn / chụp ảnh</span>
+       <input type="file" id="sign-image-input" accept="image/*" capture="environment" hidden>
+      </label>
+      <span class="image-search-status" id="image-search-status" aria-live="polite"></span>
+     </div>
+     <div class="image-search-stage" id="image-search-stage" hidden>
+      <canvas id="image-search-canvas"></canvas>
+     </div>
+     <div class="image-search-results" id="image-search-results"></div>
     </div>
     <h2 data-en="Situations: vehicles ignoring road signs">Tình huống: xe không chấp hành biển báo</h2>
     <div class="grid" id="clips"></div>
@@ -5247,5 +5275,188 @@ addEventListener("hashchange",route);
 applyLang();
 route();
 </script>
+ <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
+ <script>
+/* ============ TÌM BIỂN BÁO BẰNG HÌNH ẢNH (YOLOv8n - mô hình VTSR) ============
+   Cần thêm 2 file vào thư mục /models/ cạnh index.html (xem hướng dẫn kèm theo):
+   - models/vtsr_int8.onnx       (mô hình YOLOv8n đã lượng tử hoá, tải từ huggingface.co/liamxdev/vtsr)
+   - models/label-mapping.json   (bảng mã biển báo, tải cùng repo trên)
+   Mô hình chỉ phủ 56 mã biển báo phổ biến; nếu không khớp với catalog 145 mã,
+   kết quả vẫn hiển thị mã + tên gốc nhưng đánh dấu "Chưa có trong danh mục". */
+const MODEL_URL="./models/vtsr_int8.onnx";
+const LABELS_URL="./models/label-mapping.json";
+let aiSession=null,aiLabels=null;
+
+function aiSetStatus(msg){const el=$("image-search-status");if(el)el.textContent=msg}
+
+async function aiLoadLabels(){
+  if(aiLabels)return aiLabels;
+  const res=await fetch(LABELS_URL);
+  if(!res.ok)throw new Error("Không tải được label-mapping.json ("+res.status+")");
+  const raw=await res.json();
+  const list=[];
+  if(Array.isArray(raw)){
+    raw.forEach((entry,i)=>{list[i]=typeof entry==="string"?{code:entry}:entry});
+  }else{
+    Object.keys(raw).forEach(key=>{
+      const idx=Number(key);
+      const value=raw[key];
+      const i=Number.isFinite(idx)?idx:list.length;
+      list[i]=typeof value==="string"?{code:value}:value;
+    });
+  }
+  aiLabels=list;
+  return aiLabels;
+}
+
+async function aiGetSession(){
+  if(aiSession)return aiSession;
+  aiSetStatus(t("Đang tải mô hình AI (chỉ lần đầu)...","Loading AI model (first time only)..."));
+  ort.env.wasm.numThreads=1; /* chạy đơn luồng để không cần header COOP/COEP trên Cloudflare */
+  aiSession=await ort.InferenceSession.create(MODEL_URL,{executionProviders:["wasm"]});
+  return aiSession;
+}
+
+function aiPreprocess(img,size){
+  const canvas=document.createElement("canvas");
+  canvas.width=size;canvas.height=size;
+  const ctx=canvas.getContext("2d",{willReadFrequently:true});
+  ctx.fillStyle="#727272";ctx.fillRect(0,0,size,size);
+  const scale=Math.min(size/img.width,size/img.height);
+  const nw=Math.round(img.width*scale),nh=Math.round(img.height*scale);
+  const dx=Math.floor((size-nw)/2),dy=Math.floor((size-nh)/2);
+  ctx.drawImage(img,0,0,img.width,img.height,dx,dy,nw,nh);
+  const{data}=ctx.getImageData(0,0,size,size);
+  const area=size*size;
+  const chw=new Float32Array(3*area);
+  for(let i=0;i<area;i++){
+    chw[i]=data[i*4]/255;
+    chw[area+i]=data[i*4+1]/255;
+    chw[2*area+i]=data[i*4+2]/255;
+  }
+  return{tensor:new ort.Tensor("float32",chw,[1,3,size,size]),scale,dx,dy};
+}
+
+function aiDecode(output,numClasses,confThreshold){
+  const dims=output.dims,data=output.data;
+  const expected=4+numClasses;
+  let rows,cols,transposed;
+  if(dims[1]===expected){rows=dims[2];cols=dims[1];transposed=true}
+  else if(dims[2]===expected){rows=dims[1];cols=dims[2];transposed=false}
+  else{rows=Math.max(dims[1],dims[2]);cols=Math.min(dims[1],dims[2]);transposed=dims[1]<dims[2]}
+  const get=(r,c)=>transposed?data[c*rows+r]:data[r*cols+c];
+  const boxes=[];
+  for(let r=0;r<rows;r++){
+    let bestClass=-1,bestScore=0;
+    for(let c=4;c<cols;c++){
+      const s=get(r,c);
+      if(s>bestScore){bestScore=s;bestClass=c-4}
+    }
+    if(bestScore<confThreshold)continue;
+    const cx=get(r,0),cy=get(r,1),w=get(r,2),h=get(r,3);
+    boxes.push({x1:cx-w/2,y1:cy-h/2,x2:cx+w/2,y2:cy+h/2,score:bestScore,classId:bestClass});
+  }
+  return boxes;
+}
+function aiIoU(a,b){
+  const x1=Math.max(a.x1,b.x1),y1=Math.max(a.y1,b.y1);
+  const x2=Math.min(a.x2,b.x2),y2=Math.min(a.y2,b.y2);
+  const iw=Math.max(0,x2-x1),ih=Math.max(0,y2-y1),inter=iw*ih;
+  const areaA=(a.x2-a.x1)*(a.y2-a.y1),areaB=(b.x2-b.x1)*(b.y2-b.y1);
+  return inter/(areaA+areaB-inter+1e-6);
+}
+function aiNMS(boxes,iouThreshold){
+  const sorted=boxes.slice().sort((a,b)=>b.score-a.score);
+  const kept=[];
+  while(sorted.length){
+    const best=sorted.shift();kept.push(best);
+    for(let i=sorted.length-1;i>=0;i--)if(sorted[i].classId===best.classId&&aiIoU(best,sorted[i])>iouThreshold)sorted.splice(i,1);
+  }
+  return kept;
+}
+function aiFindCatalogMatch(rawCode){
+  if(!rawCode)return null;
+  const norm=normalizeSignSearchCode(rawCode);
+  let item=commonsImages.find(x=>normalizeSignSearchCode(x.code)===norm);
+  if(item)return item;
+  const prefix=commonsImages.filter(x=>normalizeSignSearchCode(x.code).startsWith(norm));
+  return prefix[0]||null;
+}
+function aiDrawBoxes(ctx,boxes,labels,displayScale){
+  ctx.lineWidth=2;ctx.strokeStyle="#e4002b";ctx.font="bold 13px sans-serif";ctx.fillStyle="#e4002b";
+  boxes.forEach(b=>{
+    const label=(labels[b.classId]&&labels[b.classId].code)||("#"+b.classId);
+    const x=b.x1*displayScale,y=b.y1*displayScale,w=(b.x2-b.x1)*displayScale,h=(b.y2-b.y1)*displayScale;
+    ctx.strokeRect(x,y,w,h);
+    ctx.fillText(`${label} ${(b.score*100).toFixed(0)}%`,x+2,Math.max(12,y-4));
+  });
+}
+function aiRenderMatches(boxes,labels){
+  const box=$("image-search-results");
+  if(!boxes.length){
+    box.innerHTML=`<p class="image-search-empty">${t("Không phát hiện biển báo nào. Thử chụp lại gần hơn, rõ hơn hoặc đủ sáng.","No signs detected. Try a closer, clearer or better-lit photo.")}</p>`;
+    return;
+  }
+  const matches=boxes.map(b=>aiFindCatalogMatch((labels[b.classId]||{}).code||""));
+  box.innerHTML=boxes.map((b,i)=>{
+    const labelEntry=labels[b.classId]||{};
+    const match=matches[i];
+    const codeDisplay=match?match.code:(labelEntry.code||("#"+b.classId));
+    const name=match?commonsSignDetails(match).name:(labelEntry.name_vi||labelEntry.name_en||t("Chưa có trong danh mục của bạn","Not in your catalog yet"));
+    return `<button type="button" class="image-search-match${match?"":" unmatched"}" data-idx="${i}"><span class="sign-id">${escapeHTML(codeDisplay)}</span><span>${escapeHTML(name)}</span><span class="conf">${(b.score*100).toFixed(0)}%</span></button>`;
+  }).join("");
+  box.onclick=e=>{
+    const btn=e.target.closest(".image-search-match");
+    if(!btn)return;
+    const item=matches[+btn.dataset.idx];
+    if(item)openSignModal(item,null);
+  };
+}
+async function aiHandleImageFile(file){
+  const stage=$("image-search-stage");
+  $("image-search-results").innerHTML="";
+  const img=new Image();
+  const url=URL.createObjectURL(file);
+  img.onload=async()=>{
+    stage.hidden=false;
+    const canvas=$("image-search-canvas");
+    const maxW=640;
+    const displayScale=Math.min(1,maxW/img.width);
+    canvas.width=Math.round(img.width*displayScale);
+    canvas.height=Math.round(img.height*displayScale);
+    const ctx=canvas.getContext("2d");
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    try{
+      const labels=await aiLoadLabels();
+      const session=await aiGetSession();
+      aiSetStatus(t("Đang phân tích ảnh...","Analyzing photo..."));
+      const{tensor,scale,dx,dy}=aiPreprocess(img,640);
+      const feeds={[session.inputNames[0]]:tensor};
+      const outputMap=await session.run(feeds);
+      const output=outputMap[session.outputNames[0]];
+      let boxes=aiDecode(output,labels.length||56,0.35);
+      boxes=aiNMS(boxes,0.45).map(b=>({
+        ...b,
+        x1:(b.x1-dx)/scale,y1:(b.y1-dy)/scale,
+        x2:(b.x2-dx)/scale,y2:(b.y2-dy)/scale
+      }));
+      aiDrawBoxes(ctx,boxes,labels,displayScale);
+      aiRenderMatches(boxes,labels);
+      aiSetStatus(boxes.length?t(`Đã phân tích xong — phát hiện ${boxes.length} biển báo.`,`Done — detected ${boxes.length} sign(s).`):t("Đã phân tích xong — không phát hiện biển báo nào.","Done — no signs detected."));
+    }catch(err){
+      console.error(err);
+      aiSetStatus(t("Lỗi: ","Error: ")+(err&&err.message||err));
+    }finally{
+      URL.revokeObjectURL(url);
+    }
+  };
+  img.onerror=()=>{aiSetStatus(t("Không đọc được ảnh, thử ảnh khác.","Could not read this photo, try another one."))};
+  img.src=url;
+}
+$("sign-image-input").addEventListener("change",e=>{
+  const file=e.target.files&&e.target.files[0];
+  if(file)aiHandleImageFile(file);
+});
+ </script>
  </body>
 </html>
