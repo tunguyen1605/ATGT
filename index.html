@@ -5279,11 +5279,11 @@ route();
  <script>
 /* ============ TÌM BIỂN BÁO BẰNG HÌNH ẢNH (YOLOv8n - mô hình VTSR) ============
    Cần thêm 2 file vào thư mục /models/ cạnh index.html (xem hướng dẫn kèm theo):
-   - models/vtsr_int8.onnx       (mô hình YOLOv8n đã lượng tử hoá, tải từ huggingface.co/liamxdev/vtsr)
+   - models/vtsr.onnx            (mô hình float chuyển từ bản INT8 để dùng Conv chuẩn)
    - models/label-mapping.json   (bảng mã biển báo, tải cùng repo trên)
    Mô hình chỉ phủ 56 mã biển báo phổ biến; nếu không khớp với catalog 145 mã,
    kết quả vẫn hiển thị mã + tên gốc nhưng đánh dấu "Chưa có trong danh mục". */
-const MODEL_URL="./models/vtsr_int8.onnx";
+const MODEL_URL="./models/vtsr.onnx";
 const LABELS_URL="./models/label-mapping.json";
 let aiSession=null,aiLabels=null;
 
