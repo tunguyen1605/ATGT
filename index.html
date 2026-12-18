@@ -5495,18 +5495,18 @@ let aiSession=null;
 
 function aiSetStatus(msg){const el=$("image-search-status");if(el)el.textContent=msg}
 
-/* Phương án dự phòng: model chia thành nhiều mảnh <25 MB đặt trong thư mục models/ (vtsr.part00, vtsr.part01, ...) */
+/* Phương án dự phòng: model chia thành nhiều mảnh <25 MB đặt trong thư mục models/ (vtsr.part00.bin, vtsr.part01.bin, ...) */
 const MODEL_PART_BASE="./models/vtsr.part";
 async function aiFetchParts(){
   const bufs=[];
   for(let i=0;i<20;i++){
-    const r=await fetch(MODEL_PART_BASE+String(i).padStart(2,"0"));
+    const r=await fetch(MODEL_PART_BASE+String(i).padStart(2,"0")+".bin");
     const ct=r.headers.get("content-type")||"";
     if(!r.ok||ct.includes("text/html"))break; /* hết mảnh (hoặc Cloudflare trả trang web thay vì file) */
     bufs.push(new Uint8Array(await r.arrayBuffer()));
     aiSetStatus(t("Đang tải mô hình AI... mảnh "+(i+1),"Loading AI model... part "+(i+1)));
   }
-  if(!bufs.length)throw new Error("không có file models/vtsr.part00");
+  if(!bufs.length)throw new Error("không có file models/vtsr.part00.bin");
   const total=bufs.reduce((n,x)=>n+x.length,0);
   const merged=new Uint8Array(total);
   let off=0;for(const x of bufs){merged.set(x,off);off+=x.length}
@@ -5529,7 +5529,7 @@ async function aiGetSession(){
     aiSession=await ort.InferenceSession.create(data,{executionProviders:["wasm"]});
     return aiSession;
   }catch(e){lastErr=e;console.warn("Không nạp được model từ các mảnh local",e)}
-  throw new Error(t("Không tải được mô hình AI. Kiểm tra thư mục models/ (vtsr.part00...) hoặc kết nối mạng. ","Could not load the AI model. Check the models/ folder (vtsr.part00...) or your connection. ")+(lastErr&&lastErr.message||""));
+  throw new Error(t("Không tải được mô hình AI. Kiểm tra thư mục models/ (vtsr.part00.bin...) hoặc kết nối mạng. ","Could not load the AI model. Check the models/ folder (vtsr.part00.bin...) or your connection. ")+(lastErr&&lastErr.message||""));
 }
 
 function aiPreprocess(img,size){
