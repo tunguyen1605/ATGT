@@ -5427,82 +5427,50 @@ route();
  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
  <script>
 /* ============ TÌM BIỂN BÁO BẰNG HÌNH ẢNH (YOLO11 - mô hình vtsr.onnx) ============
-   Model: YOLO11 train trên bộ biển báo VN (Kaggle: duchung03), 52 lớp, đầu vào 640x640,
-   đầu ra [1, 56, 8400] = 4 toạ độ + 52 điểm lớp (chưa NMS -> NMS làm ở trình duyệt).
-   Model chỉ phủ 52 loại; mỗi lớp được nối sang mã biển trong danh mục 147 biển (AI_LABELS bên dưới).
-   Lớp nào danh mục chưa có thì vẫn hiện tên do model nhận ra và đánh dấu "Chưa có trong danh mục".
-   Đặt file model tại một trong các đường dẫn trong MODEL_URLS (thử lần lượt từ trên xuống). */
-const MODEL_URLS=[
-  /* Model nằm trên Hugging Face (Cloudflare Workers giới hạn 25 MB/file nên không để cùng web được) */
-  "https://huggingface.co/TuNguyen1605/vietnam-road-signs-yolo11/resolve/main/vtsr.onnx"
-];
-const AI_INPUT=640,AI_CONF=0.30,AI_IOU=0.45,AI_MAX=8;
-const AI_LABELS=[
-  {vi:"Đường người đi bộ cắt ngang",code:"W224",approx:false},
-  {vi:"Đường giao nhau (ngã ba bên phải)",code:"W205d",approx:true},
-  {vi:"Cấm đi ngược chiều",code:"P102",approx:false},
-  {vi:"Phải đi vòng sang bên phải",code:"R302a",approx:false},
-  {vi:"Giao nhau với đường đồng cấp",code:"W205a",approx:false},
-  {vi:"Giao nhau với đường không ưu tiên",code:"W207a",approx:false},
-  {vi:"Chỗ ngoặt nguy hiểm vòng bên trái",code:"W201a",approx:false},
-  {vi:"Cấm rẽ trái",code:"P123a",approx:false},
-  {vi:"Bến xe buýt",code:"I434a",approx:false},
-  {vi:"Nơi giao nhau chạy theo vòng xuyến",code:"R303",approx:false},
-  {vi:"Cấm dừng và đỗ xe",code:"P130",approx:false},
-  {vi:"Chỗ quay xe",code:"I409",approx:false},
-  {vi:"Biển gộp làn đường theo phương tiện",code:"P127b",approx:true},
-  {vi:"Đi chậm",code:"W245a",approx:false},
-  {vi:"Cấm xe tải",code:"P106a",approx:false},
-  {vi:"Đường bị thu hẹp về phía phải",code:"W203a",approx:true},
-  {vi:"Giới hạn chiều cao",code:"P117",approx:false},
-  {vi:"Cấm quay đầu",code:"P124a1",approx:false},
-  {vi:"Cấm ô tô khách và ô tô tải",code:"P107a",approx:true},
-  {vi:"Cấm rẽ phải và quay đầu",code:"P123b",approx:true},
-  {vi:"Cấm ô tô",code:"P103a",approx:false},
-  {vi:"Đường bị thu hẹp về phía trái",code:"W203a",approx:true},
-  {vi:"Gồ giảm tốc phía trước",code:null,approx:false},
-  {vi:"Cấm xe hai và ba bánh",code:"P104",approx:true},
-  {vi:"Kiểm tra",code:null,approx:false},
-  {vi:"Chỉ dành cho xe máy",code:null,approx:false},
-  {vi:"Chướng ngại vật phía trước",code:null,approx:false},
-  {vi:"Trẻ em",code:"W225",approx:false},
-  {vi:"Xe tải và xe công",code:null,approx:false},
-  {vi:"Cấm mô tô và xe máy",code:"P104",approx:false},
-  {vi:"Chỉ dành cho xe tải",code:null,approx:false},
-  {vi:"Đường có camera giám sát",code:null,approx:false},
-  {vi:"Cấm rẽ phải",code:"P123b",approx:false},
-  {vi:"Nhiều chỗ ngoặt nguy hiểm liên tiếp, chỗ đầu tiên sang phải",code:"W202a",approx:true},
-  {vi:"Cấm xe sơ-mi rơ-moóc",code:null,approx:false},
-  {vi:"Cấm rẽ trái và phải",code:null,approx:false},
-  {vi:"Cấm đi thẳng và rẽ phải",code:"P136",approx:true},
-  {vi:"Đường giao nhau (ngã ba bên trái)",code:"W205d",approx:true},
-  {vi:"Giới hạn tốc độ (50km/h)",code:"P127",approx:true},
-  {vi:"Giới hạn tốc độ (60km/h)",code:"P127-60",approx:false},
-  {vi:"Giới hạn tốc độ (80km/h)",code:"P127",approx:true},
-  {vi:"Giới hạn tốc độ (40km/h)",code:"P127-40",approx:false},
-  {vi:"Các xe chỉ được rẽ trái",code:"R301c",approx:false},
-  {vi:"Chiều cao tĩnh không thực tế",code:null,approx:false},
-  {vi:"Nguy hiểm khác",code:null,approx:false},
-  {vi:"Đường một chiều",code:"I407a",approx:false},
-  {vi:"Cấm đỗ xe",code:"P131a",approx:false},
-  {vi:"Cấm ô tô quay đầu xe (được rẽ trái)",code:"P124a1",approx:true},
-  {vi:"Giao nhau với đường sắt có rào chắn",code:"W210",approx:false},
-  {vi:"Cấm rẽ trái và quay đầu xe",code:"P123a",approx:true},
-  {vi:"Chỗ ngoặt nguy hiểm vòng bên phải",code:"W201b",approx:false},
-  {vi:"Chú ý chướng ngại vật – vòng tránh sang bên phải",code:"R302a",approx:true}
-];
-let aiSession=null;
+   - Model được nạp từ các mảnh models/vtsr.partNN.bin (hoặc Hugging Face nếu không có).
+   - TÊN CÁC LỚP được đọc thẳng từ metadata trong file .onnx (Ultralytics tự lưu), nên không phụ thuộc thứ tự đoán.
+   - Nếu không đọc được thì dùng thứ tự trong label-mapping.json (xếp theo mã) và cảnh báo.
+   - Mỗi lớp được nối sang mã biển trong danh mục 147 biển; lớp chưa có thì vẫn hiện tên tiếng Việt. */
+const MODEL_PART_BASE="./models/vtsr.part";
+const MODEL_URLS=["https://huggingface.co/TuNguyen1605/vietnam-road-signs-yolo11/resolve/main/vtsr.onnx"];
+const AI_CONF=0.25,AI_CONF_LOW=0.08,AI_IOU=0.45,AI_MAX=8;
+let aiInput=640;
+const AI_VN={"DP-135": "Hết tất cả các lệnh cấm", "P-102": "Cấm đi ngược chiều", "P-103a": "Cấm xe ô tô", "P-103b": "Cấm xe ô tô rẽ phải", "P-103c": "Cấm xe ô tô rẽ trái", "P-104": "Cấm xe máy", "P-106a": "Cấm xe ô tô tải", "P-106b": "Cấm xe ô tô tải có khối lượng chuyên chở lớn hơn quy định", "P-107a": "Cấm xe ô tô khách", "P-112": "Cấm người đi bộ", "P-115": "Hạn chế tải trọng toàn bộ xe", "P-117": "Hạn chế chiều cao", "P-123a": "Cấm rẽ trái", "P-123b": "Cấm rẽ phải", "P-124a": "Cấm quay đầu xe", "P-124b": "Cấm ô tô quay đầu xe", "P-124c": "Cấm rẽ trái và quay đầu xe", "P-127": "Tốc độ tối đa cho phép", "P-128": "Cấm bóp còi", "P-130": "Cấm dừng xe và đỗ xe", "P-131a": "Cấm đỗ xe", "P-137": "Cấm rẽ trái, rẽ phải", "P-245a": "Đi chậm (Biển cấm cũ, hiện tại dùng W-245a)", "R-301c": "Các xe chỉ được rẽ trái", "R-301d": "Các xe chỉ được rẽ phải", "R-301e": "Các xe chỉ được rẽ trái và đi thẳng", "R-302a": "Hướng phải đi vòng chướng ngại vật sang phải", "R-302b": "Hướng phải đi vòng chướng ngại vật sang trái", "R-303": "Nơi giao nhau chạy theo vòng xuyến", "R-407a": "Đường một chiều", "R-409": "Chỗ quay xe", "R-425": "Bệnh viện", "R-434": "Bến xe buýt", "S-509a": "Chiều cao an toàn (Biển phụ thuyết minh)", "W-201a": "Chỗ ngoặt nguy hiểm vòng bên trái", "W-201b": "Chỗ ngoặt nguy hiểm vòng bên phải", "W-202a": "Nhiều chỗ ngoặt nguy hiểm liên tiếp vòng bên trái", "W-202b": "Nhiều chỗ ngoặt nguy hiểm liên tiếp vòng bên phải", "W-203b": "Đường bị thu hẹp về phía trái", "W-203c": "Đường bị thu hẹp về phía phải", "W-205a": "Đường giao nhau cùng cấp phía bên trái", "W-205b": "Đường giao nhau cùng cấp phía bên phải", "W-205d": "Đường giao nhau cùng cấp có dải trung tâm", "W-207a": "Giao nhau với đường không ưu tiên (phía trước)", "W-207b": "Giao nhau với đường không ưu tiên (phía bên phải)", "W-207c": "Giao nhau với đường không ưu tiên (phía bên trái)", "W-208": "Giao nhau với đường ưu tiên", "W-209": "Giao nhau có tín hiệu đèn", "W-210": "Giao nhau với đường sắt có rào chắn", "W-219": "Dốc xuống nguy hiểm", "W-224": "Đường người đi bộ cắt ngang", "W-225": "Trẻ em", "W-227": "Công trường", "W-233": "Nguy hiểm khác", "W-235": "Đường đôi", "W-245a": "Đi chậm"};
+const AI_KEYS=Object.keys(AI_VN);
+/* tên lớp -> [mã biển trong danh mục, gần đúng?]; lớp không có ở đây thì bỏ dấu "-" (P-102 -> P102) */
+const AI_CODE_MAP={
+  "DP-135":["P135"],"P-245a":["W245a"],"P-124a":["P124a1"],"P-124b":["P124a1",true],"P-124c":["P123a",true],
+  "P-137":[null],"P-106b":[null],"R-407a":["I407a"],"R-409":["I409"],"R-425":["I425"],"R-434":["I434a"],
+  "R-301d":["R301b"],"R-301e":[null],"R-302b":[null],"S-509a":[null],
+  "W-202b":["W202a",true],"W-203b":["W203a",true],"W-203c":["W203a",true],
+  "W-205b":["W205a",true],"W-207b":["W207a",true],"W-207c":["W207a",true],
+  "W-233":[null],"W-235":[null]
+};
+let aiSession=null,aiNames=null;
 
 function aiSetStatus(msg){const el=$("image-search-status");if(el)el.textContent=msg}
+function aiNormName(n){return String(n||"").trim().replace(/^([A-Za-z]+)[-._ ]*(\d)/,(m,a,d)=>a.toUpperCase()+"-"+d)}
 
-/* Phương án dự phòng: model chia thành nhiều mảnh <25 MB đặt trong thư mục models/ (vtsr.part00.bin, vtsr.part01.bin, ...) */
-const MODEL_PART_BASE="./models/vtsr.part";
+/* đọc {0: 'DP-135', 1: 'P-102', ...} trong metadata ở cuối file onnx */
+function aiParseNames(bytes){
+  try{
+    const tail=bytes.subarray(Math.max(0,bytes.length-400000));
+    const text=new TextDecoder("utf-8").decode(tail);
+    const k=text.lastIndexOf("names");
+    const m=text.slice(k<0?0:k).match(/\{\s*0\s*:[^}]*\}/);
+    if(!m)return null;
+    const names=[],re=/(\d+)\s*:\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g;
+    let x;while((x=re.exec(m[0])))names[+x[1]]=x[2]!==undefined?x[2]:x[3];
+    return names.length?names:null;
+  }catch(e){console.warn("Không đọc được tên lớp",e);return null}
+}
+
 async function aiFetchParts(){
   const bufs=[];
   for(let i=0;i<20;i++){
     const r=await fetch(MODEL_PART_BASE+String(i).padStart(2,"0")+".bin");
     const ct=r.headers.get("content-type")||"";
-    if(!r.ok||ct.includes("text/html"))break; /* hết mảnh (hoặc Cloudflare trả trang web thay vì file) */
+    if(!r.ok||ct.includes("text/html"))break;
     bufs.push(new Uint8Array(await r.arrayBuffer()));
     aiSetStatus(t("Đang tải mô hình AI... mảnh "+(i+1),"Loading AI model... part "+(i+1)));
   }
@@ -5512,24 +5480,42 @@ async function aiFetchParts(){
   let off=0;for(const x of bufs){merged.set(x,off);off+=x.length}
   return merged;
 }
-
+async function aiFetchRemote(url){
+  const r=await fetch(url);
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  return new Uint8Array(await r.arrayBuffer());
+}
 async function aiGetSession(){
   if(aiSession)return aiSession;
   aiSetStatus(t("Đang tải mô hình AI (chỉ lần đầu, khoảng 80 MB)...","Loading AI model (first time only, ~80 MB)..."));
   ort.env.wasm.numThreads=1; /* đơn luồng để không cần header COOP/COEP trên Cloudflare */
-  let lastErr=null;
-  for(const url of MODEL_URLS){
-    try{
-      aiSession=await ort.InferenceSession.create(url,{executionProviders:["wasm"]});
-      return aiSession;
-    }catch(e){lastErr=e;console.warn("Không nạp được model từ",url,e)}
+  let bytes=null,lastErr=null;
+  try{bytes=await aiFetchParts()}catch(e){lastErr=e;console.warn("Không có các mảnh local:",e.message)}
+  if(!bytes){
+    for(const url of MODEL_URLS){
+      try{bytes=await aiFetchRemote(url);break}catch(e){lastErr=e;console.warn("Không nạp được model từ",url,e)}
+    }
   }
-  try{
-    const data=await aiFetchParts();
-    aiSession=await ort.InferenceSession.create(data,{executionProviders:["wasm"]});
-    return aiSession;
-  }catch(e){lastErr=e;console.warn("Không nạp được model từ các mảnh local",e)}
-  throw new Error(t("Không tải được mô hình AI. Kiểm tra thư mục models/ (vtsr.part00.bin...) hoặc kết nối mạng. ","Could not load the AI model. Check the models/ folder (vtsr.part00.bin...) or your connection. ")+(lastErr&&lastErr.message||""));
+  if(!bytes)throw new Error(t("Không tải được mô hình AI. Kiểm tra thư mục models/ (vtsr.part00.bin...) hoặc kết nối mạng. ","Could not load the AI model. Check the models/ folder (vtsr.part00.bin...) or your connection. ")+(lastErr&&lastErr.message||""));
+  aiNames=aiParseNames(bytes);
+  console.log("[AI] tên lớp đọc từ model:",aiNames||"(không đọc được -> dùng label-mapping.json)");
+  aiSession=await ort.InferenceSession.create(bytes,{executionProviders:["wasm"]});
+  return aiSession;
+}
+
+function aiInfo(id){
+  const raw=(aiNames&&aiNames[id])||AI_KEYS[id]||("#"+id);
+  const name=aiNormName(raw);
+  const vi=AI_VN[name]||AI_VN[raw]||raw;
+  let code,approx=false;
+  if(Object.prototype.hasOwnProperty.call(AI_CODE_MAP,name)){code=AI_CODE_MAP[name][0];approx=!!AI_CODE_MAP[name][1]}
+  else code=name.replace(/-/g,"");
+  return{id,name,vi,code,approx};
+}
+function aiCatalogItem(id){
+  const inf=aiInfo(id);
+  if(!inf.code)return null;
+  return commonsImages.find(x=>x.code===inf.code)||null;
 }
 
 function aiPreprocess(img,size){
@@ -5550,6 +5536,20 @@ function aiPreprocess(img,size){
     chw[2*area+i]=data[i*4+2]/255;
   }
   return{tensor:new ort.Tensor("float32",chw,[1,3,size,size]),scale,dx,dy};
+}
+/* chạy model; nếu model có kích thước cố định khác 640 (vd 416) thì tự đổi theo thông báo lỗi */
+async function aiRun(session,img){
+  for(let attempt=0;attempt<2;attempt++){
+    const pre=aiPreprocess(img,aiInput);
+    try{
+      const out=await session.run({[session.inputNames[0]]:pre.tensor});
+      return{pre,out};
+    }catch(e){
+      const m=/Expected:\s*(\d+)/.exec(String(e&&e.message||e));
+      if(attempt===0&&m&&+m[1]!==aiInput){aiInput=+m[1];console.warn("[AI] đổi kích thước đầu vào thành",aiInput);continue}
+      throw e;
+    }
+  }
 }
 
 /* output dạng [1, 4+nc, N]: hàng 0-3 = cx,cy,w,h ; hàng 4.. = điểm từng lớp (đã sigmoid) */
@@ -5588,22 +5588,16 @@ function aiNMS(boxes,iouThreshold){
   }
   return kept;
 }
-/* lớp của model -> biển trong danh mục 147 biển (theo mã) */
-function aiCatalogItem(classId){
-  const lb=AI_LABELS[classId];
-  if(!lb||!lb.code)return null;
-  return commonsImages.find(x=>x.code===lb.code)||null;
-}
 function aiShort(text,n){text=String(text||"");return text.length>n?text.slice(0,n-1).trim()+"…":text}
 function aiDrawBoxes(ctx,boxes,displayScale){
   ctx.lineWidth=3;ctx.font="bold 14px sans-serif";ctx.textBaseline="top";
   boxes.forEach(b=>{
-    const lb=AI_LABELS[b.classId]||{};
-    const label=`${lb.code||aiShort(lb.vi,18)} ${(b.score*100).toFixed(0)}%`;
+    const inf=aiInfo(b.classId);
+    const label=`${inf.code||inf.name} ${(b.score*100).toFixed(0)}%`;
     const x=b.x1*displayScale,y=b.y1*displayScale,w=(b.x2-b.x1)*displayScale,h=(b.y2-b.y1)*displayScale;
-    ctx.strokeStyle="#e4002b";ctx.strokeRect(x,y,w,h);
+    ctx.strokeStyle=b.low?"#e08a00":"#e4002b";ctx.strokeRect(x,y,w,h);
     const tw=ctx.measureText(label).width+8,ty=y>=20?y-20:y;
-    ctx.fillStyle="#e4002b";ctx.fillRect(x,ty,tw,20);
+    ctx.fillStyle=b.low?"#e08a00":"#e4002b";ctx.fillRect(x,ty,tw,20);
     ctx.fillStyle="#fff";ctx.fillText(label,x+4,ty+3);
   });
 }
@@ -5617,15 +5611,16 @@ function aiRenderMatches(boxes){
   const seen=new Set(),list=[];
   boxes.forEach(b=>{if(!seen.has(b.classId)){seen.add(b.classId);list.push(b)}});
   const items=list.map(b=>aiCatalogItem(b.classId));
-  box.innerHTML=list.map((b,i)=>{
-    const lb=AI_LABELS[b.classId]||{};
+  const lowNote=list[0].low?`<p class="image-search-empty">${t("Độ tin cậy thấp — kết quả chỉ mang tính tham khảo.","Low confidence — for reference only.")}</p>`:"";
+  box.innerHTML=lowNote+list.map((b,i)=>{
+    const inf=aiInfo(b.classId);
     const item=items[i];
     const conf=`${(b.score*100).toFixed(0)}%`;
     if(!item){
-      return `<div class="image-search-match unmatched"><span class="sign-id">?</span><div class="info"><b>${escapeHTML(lb.vi||("#"+b.classId))}</b><small>${t("Chưa có trong danh mục biển báo của bạn","Not in your catalog yet")}</small></div><span class="conf">${conf}</span></div>`;
+      return `<div class="image-search-match unmatched"><span class="sign-id">${escapeHTML(inf.name)}</span><div class="info"><b>${escapeHTML(inf.vi)}</b><small>${t("Chưa có trong danh mục biển báo của bạn","Not in your catalog yet")}</small></div><span class="conf">${conf}</span></div>`;
     }
     const d=commonsSignDetails(item);
-    const approx=lb.approx?`<small class="ai-note">${t("AI nhận ra","AI detected")}: ${escapeHTML(lb.vi)} (${t("gần đúng với biển trong danh mục","closest sign in the catalog")})</small>`:"";
+    const approx=inf.approx?`<small class="ai-note">${t("AI nhận ra","AI detected")}: ${escapeHTML(inf.vi)} (${t("gần đúng với biển trong danh mục","closest sign in the catalog")})</small>`:"";
     const thumb=item.thumb?`<img class="ai-thumb" alt="" loading="lazy" referrerpolicy="no-referrer" src="${escapeHTML(item.thumb)}" onerror="this.style.display='none'">`:"";
     return `<button type="button" class="image-search-match" data-idx="${i}">${thumb}<span class="sign-id">${escapeHTML(d.code)}</span><div class="info"><b>${escapeHTML(d.name)}</b><small>${escapeHTML(aiShort(d.description,170))}</small>${approx}</div><span class="conf">${conf}</span></button>`;
   }).join("");
@@ -5653,19 +5648,24 @@ async function aiHandleImageFile(file){
       const session=await aiGetSession();
       aiSetStatus(t("Đang phân tích ảnh...","Analyzing photo..."));
       await new Promise(r=>setTimeout(r,30)); /* cho trình duyệt kịp hiện dòng trạng thái */
-      const{tensor,scale,dx,dy}=aiPreprocess(img,AI_INPUT);
-      const outputMap=await session.run({[session.inputNames[0]]:tensor});
-      const output=outputMap[session.outputNames[0]];
-      const aiNC=Math.min(output.dims[1],output.dims[2])-4; /* [1,4+nc,N] -> nc */
-      let boxes=aiDecode(output,aiNC,AI_CONF);
-      boxes=aiNMS(boxes,AI_IOU).slice(0,AI_MAX).map(b=>({
-        ...b,
-        x1:Math.max(0,(b.x1-dx)/scale),y1:Math.max(0,(b.y1-dy)/scale),
-        x2:Math.min(img.width,(b.x2-dx)/scale),y2:Math.min(img.height,(b.y2-dy)/scale)
+      const{pre,out}=await aiRun(session,img);
+      const output=out[session.outputNames[0]];
+      const nc=Math.min(output.dims[1],output.dims[2])-4; /* [1,4+nc,N] -> nc */
+      let boxes=aiNMS(aiDecode(output,nc,AI_CONF),AI_IOU),low=false;
+      if(!boxes.length){ /* không có kết quả chắc chắn -> hiện tối đa 3 phỏng đoán tốt nhất, đánh dấu độ tin cậy thấp */
+        boxes=aiNMS(aiDecode(output,nc,AI_CONF_LOW),AI_IOU).slice(0,3);low=boxes.length>0;
+      }
+      console.log("[AI] output",output.dims,"| số lớp",nc,"| input",aiInput,"| tên lớp từ model:",!!aiNames,"| ứng viên:",boxes.map(b=>aiInfo(b.classId).name+" "+(b.score*100).toFixed(0)+"%"));
+      boxes=boxes.slice(0,AI_MAX).map(b=>({
+        ...b,low,
+        x1:Math.max(0,(b.x1-pre.dx)/pre.scale),y1:Math.max(0,(b.y1-pre.dy)/pre.scale),
+        x2:Math.min(img.width,(b.x2-pre.dx)/pre.scale),y2:Math.min(img.height,(b.y2-pre.dy)/pre.scale)
       }));
       aiDrawBoxes(ctx,boxes,displayScale);
       aiRenderMatches(boxes);
-      aiSetStatus(boxes.length?t(`Đã phân tích xong — phát hiện ${boxes.length} biển báo.`,`Done — detected ${boxes.length} sign(s).`):t("Đã phân tích xong — không phát hiện biển báo nào.","Done — no signs detected."));
+      let msg=boxes.length?t(`Đã phân tích xong — phát hiện ${boxes.length} biển báo.`,`Done — detected ${boxes.length} sign(s).`):t("Đã phân tích xong — không phát hiện biển báo nào.","Done — no signs detected.");
+      if(!aiNames&&nc!==AI_KEYS.length)msg+=t(` (Cảnh báo: model có ${nc} lớp nhưng không đọc được tên lớp, nhãn có thể sai.)`,` (Warning: model has ${nc} classes but class names could not be read; labels may be wrong.)`);
+      aiSetStatus(msg);
     }catch(err){
       console.error(err);
       aiSetStatus(t("Lỗi: ","Error: ")+(err&&err.message||err));
