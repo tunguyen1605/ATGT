@@ -5433,11 +5433,8 @@ route();
    Lớp nào danh mục chưa có thì vẫn hiện tên do model nhận ra và đánh dấu "Chưa có trong danh mục".
    Đặt file model tại một trong các đường dẫn trong MODEL_URLS (thử lần lượt từ trên xuống). */
 const MODEL_URLS=[
-  "./models/vtsr.onnx",
-  "./vtsr.onnx"
-  /* Cloudflare Workers giới hạn 25 MB/file: nếu vtsr.onnx (~80 MB) không up thẳng được thì
-     tải lên Hugging Face / R2 rồi thêm link trực tiếp vào đây, ví dụ:
-     "https://huggingface.co/<tai-khoan>/<repo>/resolve/main/vtsr.onnx" */
+  /* Model nằm trên Hugging Face (Cloudflare Workers giới hạn 25 MB/file nên không để cùng web được) */
+  "https://huggingface.co/TuNguyen1605/vietnam-road-signs-yolo11/resolve/main/vtsr.onnx"
 ];
 const AI_INPUT=640,AI_CONF=0.30,AI_IOU=0.45,AI_MAX=8;
 const AI_LABELS=[
@@ -5509,7 +5506,7 @@ async function aiGetSession(){
       return aiSession;
     }catch(e){lastErr=e;console.warn("Không nạp được model từ",url,e)}
   }
-  throw new Error(t("Không tải được file vtsr.onnx. Kiểm tra lại đường dẫn MODEL_URLS. ","Could not load vtsr.onnx. Check MODEL_URLS. ")+(lastErr&&lastErr.message||""));
+  throw new Error(t("Không tải được mô hình AI từ Hugging Face (kiểm tra mạng hoặc repo phải để Public). ","Could not load the AI model from Hugging Face (check your connection; the repo must be Public). ")+(lastErr&&lastErr.message||""));
 }
 
 function aiPreprocess(img,size){
@@ -5636,7 +5633,8 @@ async function aiHandleImageFile(file){
       const{tensor,scale,dx,dy}=aiPreprocess(img,AI_INPUT);
       const outputMap=await session.run({[session.inputNames[0]]:tensor});
       const output=outputMap[session.outputNames[0]];
-      let boxes=aiDecode(output,AI_LABELS.length,AI_CONF);
+      const aiNC=Math.min(output.dims[1],output.dims[2])-4; /* [1,4+nc,N] -> nc */
+      let boxes=aiDecode(output,aiNC,AI_CONF);
       boxes=aiNMS(boxes,AI_IOU).slice(0,AI_MAX).map(b=>({
         ...b,
         x1:Math.max(0,(b.x1-dx)/scale),y1:Math.max(0,(b.y1-dy)/scale),
