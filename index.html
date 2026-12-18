@@ -235,6 +235,32 @@ input.name{padding:12px;border-radius:20px;border:4px solid #ff9ec4;font-family:
  .popup-sign-box{flex-direction:column;text-align:center}
 }
 
+.answer-popup{position:fixed;inset:0;z-index:1300;background:rgba(11,28,48,.62);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
+.answer-popup[hidden]{display:none}
+.answer-popup-card{position:relative;width:min(400px,100%);max-height:calc(100dvh - 32px);overflow:hidden;border-radius:28px;padding:30px 22px 24px;box-sizing:border-box;box-shadow:0 20px 55px #07172e70;text-align:center;font-family:"Comic Sans MS","Baloo 2","Segoe UI",cursive,sans-serif;animation:popup-pop .35s cubic-bezier(.34,1.56,.64,1)}
+@keyframes popup-pop{0%{transform:scale(.7);opacity:0}100%{transform:scale(1);opacity:1}}
+.answer-popup-card.ok{background:linear-gradient(160deg,#fff6c9,#ffe3f1 55%,#dff1ff);border:5px solid #ffd23f}
+.answer-popup-card.no{background:linear-gradient(160deg,#eaf2ff,#f4f8ff 60%,#ffe9e9);border:5px solid #b9d7fb}
+.answer-popup-confetti{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.confetti-piece{position:absolute;top:-14px;font-size:1.25rem;animation:confetti-fall linear forwards;will-change:transform,opacity}
+@keyframes confetti-fall{to{transform:translateY(460px) rotate(360deg);opacity:0}}
+.answer-popup-close{position:absolute;top:9px;right:9px;width:36px;height:36px;border:0;border-radius:50%;background:#fff;color:#0f2a4a;font-size:1.35rem;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0;box-shadow:0 2px 8px #0f2a4a1f;z-index:2}
+.answer-popup-close:hover{background:#eef5ff}
+.answer-popup-chibi{position:relative;width:118px;height:118px;margin:0 auto 2px;z-index:1}
+.answer-popup-chibi svg{width:100%;height:100%}
+.answer-popup-clap{position:relative;font-size:1.5rem;margin-bottom:2px;animation:clap-bounce .55s ease-in-out infinite;z-index:1}
+.answer-popup-clap[hidden]{display:none}
+@keyframes clap-bounce{0%,100%{transform:scale(1) rotate(-10deg)}50%{transform:scale(1.3) rotate(10deg)}}
+.answer-popup-title{position:relative;font-size:1.32rem;font-weight:900;margin:2px 0 8px;color:#0f2a4a;z-index:1}
+.answer-popup-msg{position:relative;font-size:1rem;color:#3d526d;margin:0 0 10px;font-weight:700;line-height:1.5;z-index:1}
+.answer-popup-gift{position:relative;display:flex;align-items:center;gap:12px;justify-content:center;background:#fff;border:2px dashed #ffb23f;border-radius:18px;padding:11px 14px;margin:4px 0 16px;z-index:1}
+.answer-popup-gift[hidden]{display:none}
+.answer-popup-gift-emoji{font-size:2.1rem}
+.answer-popup-gift-text{font-weight:900;color:#a3650c;font-size:1rem;text-align:left;line-height:1.3}
+.answer-popup-gift-text small{display:block;font-weight:700;color:#c48a1b;font-size:.78rem}
+.answer-popup-ok-btn{position:relative;z-index:1}
+@media(max-width:480px){.answer-popup-card{padding:24px 16px 20px;border-radius:20px}.answer-popup-chibi{width:98px;height:98px}.answer-popup-title{font-size:1.15rem}}
+
 .about p,.about li{font-size:1.05rem}.tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
 .tips .card b{display:block;font-size:2rem}
 footer{text-align:center;color:#6a7a92;padding:20px;font-size:.9rem}
@@ -354,6 +380,21 @@ footer{text-align:center;color:#6a7a92;padding:20px;font-size:.9rem}
      <div class="video-modal-inner">
       <button type="button" class="video-modal-close" id="video-modal-close" data-en="Close" aria-label="Đóng">✕</button>
       <div class="video-modal-frame" id="video-modal-frame"></div>
+     </div>
+    </div>
+    <div class="answer-popup" id="answer-popup" hidden>
+     <div class="answer-popup-card" id="answer-popup-card" role="dialog" aria-modal="true" aria-labelledby="answer-popup-title">
+      <div class="answer-popup-confetti" id="answer-popup-confetti"></div>
+      <button type="button" class="answer-popup-close" id="answer-popup-close" aria-label="Đóng">×</button>
+      <div class="answer-popup-chibi" id="answer-popup-chibi"></div>
+      <div class="answer-popup-clap" id="answer-popup-clap" hidden>👏 👏 👏</div>
+      <h3 class="answer-popup-title" id="answer-popup-title"></h3>
+      <p class="answer-popup-msg" id="answer-popup-msg"></p>
+      <div class="answer-popup-gift" id="answer-popup-gift" hidden>
+       <span class="answer-popup-gift-emoji" id="answer-popup-gift-emoji"></span>
+       <span class="answer-popup-gift-text" id="answer-popup-gift-text"></span>
+      </div>
+      <button class="btn answer-popup-ok-btn" id="answer-popup-ok" type="button">Tuyệt vời!</button>
      </div>
     </div>
     <h2 data-en="Road sign multiple-choice quiz">Câu hỏi trắc nghiệm biển báo</h2>
@@ -3742,6 +3783,112 @@ document.addEventListener("DOMContentLoaded",function(){
   const feedback=document.getElementById("question-feedback");
   const previous=document.getElementById("question-previous");
   const next=document.getElementById("question-next");
+
+  /* ====== Popup chúc mừng / an ủi sau mỗi câu trả lời ====== */
+  const GIFTS=[
+    {emoji:"🍬",vi:"1 bịch kẹo",en:"a bag of candy"},
+    {emoji:"📓",vi:"1 cuốn tập",en:"a notebook"},
+    {emoji:"✏️",vi:"1 cây viết",en:"a pen"}
+  ];
+  let answerAudioCtx=null;
+  function getAnswerAudioCtx(){
+    try{
+      if(!answerAudioCtx)answerAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      if(answerAudioCtx.state==="suspended")answerAudioCtx.resume();
+      return answerAudioCtx;
+    }catch(e){return null;}
+  }
+  function playTone(ctx,freq,start,duration,type,peak){
+    const osc=ctx.createOscillator();
+    const gain=ctx.createGain();
+    osc.type=type;
+    osc.frequency.value=freq;
+    const t0=ctx.currentTime+start;
+    gain.gain.setValueAtTime(0.0001,t0);
+    gain.gain.linearRampToValueAtTime(peak,t0+0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001,t0+duration);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0+duration+0.05);
+  }
+  function playCorrectSound(){
+    const ctx=getAnswerAudioCtx();
+    if(!ctx)return;
+    [523.25,659.25,783.99,1046.5].forEach((freq,i)=>playTone(ctx,freq,i*0.11,0.26,"triangle",0.22));
+  }
+  function playWrongSound(){
+    const ctx=getAnswerAudioCtx();
+    if(!ctx)return;
+    playTone(ctx,392,0,0.18,"sine",0.14);
+    playTone(ctx,311.13,0.12,0.24,"sine",0.12);
+  }
+  const answerPopup=document.getElementById("answer-popup");
+  const answerPopupCard=document.getElementById("answer-popup-card");
+  const answerPopupConfetti=document.getElementById("answer-popup-confetti");
+  const answerPopupChibi=document.getElementById("answer-popup-chibi");
+  const answerPopupClap=document.getElementById("answer-popup-clap");
+  const answerPopupTitle=document.getElementById("answer-popup-title");
+  const answerPopupMsg=document.getElementById("answer-popup-msg");
+  const answerPopupGift=document.getElementById("answer-popup-gift");
+  const answerPopupGiftEmoji=document.getElementById("answer-popup-gift-emoji");
+  const answerPopupGiftText=document.getElementById("answer-popup-gift-text");
+  const answerPopupOk=document.getElementById("answer-popup-ok");
+  const answerPopupClose=document.getElementById("answer-popup-close");
+  let answerPopupTimer=null;
+
+  function spawnConfetti(){
+    answerPopupConfetti.replaceChildren();
+    const pieces=["🎉","🎊","✨","⭐","🌟","💛","🎈"];
+    for(let i=0;i<22;i++){
+      const span=document.createElement("span");
+      span.className="confetti-piece";
+      span.textContent=pieces[Math.floor(Math.random()*pieces.length)];
+      span.style.left=`${Math.random()*100}%`;
+      span.style.animationDuration=`${1.1+Math.random()*1.1}s`;
+      span.style.animationDelay=`${Math.random()*.4}s`;
+      span.style.fontSize=`${0.9+Math.random()*0.9}rem`;
+      answerPopupConfetti.appendChild(span);
+    }
+  }
+
+  function closeAnswerPopup(){
+    answerPopup.hidden=true;
+    answerPopupConfetti.replaceChildren();
+    if(answerPopupTimer){clearTimeout(answerPopupTimer);answerPopupTimer=null;}
+  }
+
+  function showAnswerPopup(isCorrect){
+    if(answerPopupTimer){clearTimeout(answerPopupTimer);answerPopupTimer=null;}
+    answerPopupCard.classList.toggle("ok",isCorrect);
+    answerPopupCard.classList.toggle("no",!isCorrect);
+    answerPopupChibi.innerHTML=chibi(isCorrect?"happy":"sad");
+    answerPopupClap.hidden=!isCorrect;
+    if(isCorrect){
+      spawnConfetti();
+      playCorrectSound();
+      answerPopupTitle.textContent=t("🎉 Chúc mừng, chính xác!","🎉 Congrats, correct!");
+      answerPopupMsg.textContent=t("Bạn thật giỏi! Tràng pháo tay dành cho bạn!","Great job! Here's a round of applause for you!");
+      const gift=GIFTS[Math.floor(Math.random()*GIFTS.length)];
+      answerPopupGiftEmoji.textContent=gift.emoji;
+      answerPopupGiftText.innerHTML=`<small>${t("Phần thưởng của bạn","Your reward")}</small>${t(gift.vi,gift.en)}`;
+      answerPopupGift.hidden=false;
+      answerPopupOk.textContent=t("Tuyệt vời!","Awesome!");
+    }else{
+      answerPopupConfetti.replaceChildren();
+      playWrongSound();
+      answerPopupTitle.textContent=t("📚 Chưa đúng rồi!","📚 Not quite!");
+      answerPopupMsg.textContent=t("Không sao đâu, cố gắng ở câu tiếp theo nhé!","That's okay, do your best on the next question!");
+      answerPopupGift.hidden=true;
+      answerPopupOk.textContent=t("Cố lên!","Keep going!");
+    }
+    answerPopup.hidden=false;
+    answerPopupTimer=setTimeout(closeAnswerPopup,5500);
+  }
+
+  answerPopupOk.addEventListener("click",closeAnswerPopup);
+  answerPopupClose.addEventListener("click",closeAnswerPopup);
+  answerPopup.addEventListener("click",(event)=>{if(event.target===answerPopup)closeAnswerPopup();});
+
   const codeBySign={
     "n|-":"P102","p|moto":"P104","p|car":"P103a","p|truck":"P106a",
     "p|T:40":"P127-40","p|T:50":"P127","p|T:60":"P127-60",
@@ -3907,7 +4054,9 @@ document.addEventListener("DOMContentLoaded",function(){
       button.addEventListener("click",()=>{
         if(selectedAnswers[current]!==undefined)return;
         selectedAnswers[current]=index;
+        const wasCorrect=option.correct;
         renderQuestion();
+        showAnswerPopup(wasCorrect);
       });
       options.appendChild(button);
     });
