@@ -292,7 +292,7 @@ footer{text-align:center;color:#6a7a92;padding:20px;font-size:.9rem}
 .image-search-match{display:flex;align-items:center;gap:12px;border:1px solid #c5dcf7;border-radius:14px;padding:10px 14px;background:#fff;cursor:pointer;text-align:left;font:inherit;width:100%}
 .image-search-match:hover{background:#eef5ff}
 .image-search-match .sign-id{font-weight:900;color:#174a96;min-width:70px}
-.image-search-match .conf{margin-left:auto;font-size:.85rem;color:#6c7f99}
+.image-search-match .conf{margin-left:auto;font-size:.85rem;color:#6c7f99}.image-search-match .info{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}.image-search-match .info b{color:#0f2f63}.image-search-match .info small{color:#4d6280;line-height:1.4;font-size:.85rem}.image-search-match .info small.ai-note{color:#b45309;font-weight:600}.image-search-match .ai-thumb{width:52px;height:52px;object-fit:contain;flex:none;background:#fff;border-radius:8px}
 .image-search-match.unmatched{cursor:default;border-style:dashed;color:#6c7f99}
 .image-search-empty{color:#6c7f99;font-size:.9rem;margin:0}
 </style>
@@ -360,11 +360,11 @@ footer{text-align:center;color:#6a7a92;padding:20px;font-size:.9rem}
     </div>
     <h3 class="subheading" data-en="Search by photo">Tìm biển báo bằng hình ảnh</h3>
     <div class="card" id="image-search-card">
-     <p class="image-search-hint" data-en="Upload or take a photo of a real sign. An AI model (YOLOv8n) runs right in your browser and looks up the matching sign in the catalog above.">Tải lên hoặc chụp ảnh biển báo ngoài đời thật. Mô hình AI (YOLOv8n) chạy ngay trên trình duyệt của bạn và tự tra cứu biển báo khớp trong danh mục phía trên.</p>
+     <p class="image-search-hint" data-en="Upload or take a photo of a real sign. An AI model (YOLO11) runs right in your browser and looks up the matching sign in the catalog above.">Tải lên hoặc chụp ảnh biển báo ngoài đời thật. Mô hình AI (YOLO11) chạy ngay trên trình duyệt của bạn và tự tra cứu biển báo khớp trong danh mục phía trên.</p>
      <div class="image-search-controls">
       <label class="btn alt image-search-upload">
        <span data-en="Choose / take photo">Chọn / chụp ảnh</span>
-       <input type="file" id="sign-image-input" accept="image/*" capture="environment" hidden>
+       <input type="file" id="sign-image-input" accept="image/*" hidden>
       </label>
       <span class="image-search-status" id="image-search-status" aria-live="polite"></span>
      </div>
@@ -5426,51 +5426,97 @@ route();
 </script>
  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
  <script>
-/* ============ TÌM BIỂN BÁO BẰNG HÌNH ẢNH (YOLOv8n - mô hình VTSR) ============
-   Cần thêm 2 file vào thư mục /models/ cạnh index.html (xem hướng dẫn kèm theo):
-   - models/vtsr.onnx            (mô hình float chuyển từ bản INT8 để dùng Conv chuẩn)
-   - models/label-mapping.json   (bảng mã biển báo, tải cùng repo trên)
-   Mô hình chỉ phủ 56 mã biển báo phổ biến; nếu không khớp với catalog 145 mã,
-   kết quả vẫn hiển thị mã + tên gốc nhưng đánh dấu "Chưa có trong danh mục". */
-const MODEL_URL="./models/vtsr.onnx";
-const LABELS_URL="./models/label-mapping.json";
-let aiSession=null,aiLabels=null;
+/* ============ TÌM BIỂN BÁO BẰNG HÌNH ẢNH (YOLO11 - mô hình vtsr.onnx) ============
+   Model: YOLO11 train trên bộ biển báo VN (Kaggle: duchung03), 52 lớp, đầu vào 640x640,
+   đầu ra [1, 56, 8400] = 4 toạ độ + 52 điểm lớp (chưa NMS -> NMS làm ở trình duyệt).
+   Model chỉ phủ 52 loại; mỗi lớp được nối sang mã biển trong danh mục 147 biển (AI_LABELS bên dưới).
+   Lớp nào danh mục chưa có thì vẫn hiện tên do model nhận ra và đánh dấu "Chưa có trong danh mục".
+   Đặt file model tại một trong các đường dẫn trong MODEL_URLS (thử lần lượt từ trên xuống). */
+const MODEL_URLS=[
+  "./models/vtsr.onnx",
+  "./vtsr.onnx"
+  /* Cloudflare Workers giới hạn 25 MB/file: nếu vtsr.onnx (~80 MB) không up thẳng được thì
+     tải lên Hugging Face / R2 rồi thêm link trực tiếp vào đây, ví dụ:
+     "https://huggingface.co/<tai-khoan>/<repo>/resolve/main/vtsr.onnx" */
+];
+const AI_INPUT=640,AI_CONF=0.30,AI_IOU=0.45,AI_MAX=8;
+const AI_LABELS=[
+  {vi:"Đường người đi bộ cắt ngang",code:"W224",approx:false},
+  {vi:"Đường giao nhau (ngã ba bên phải)",code:"W205d",approx:true},
+  {vi:"Cấm đi ngược chiều",code:"P102",approx:false},
+  {vi:"Phải đi vòng sang bên phải",code:"R302a",approx:false},
+  {vi:"Giao nhau với đường đồng cấp",code:"W205a",approx:false},
+  {vi:"Giao nhau với đường không ưu tiên",code:"W207a",approx:false},
+  {vi:"Chỗ ngoặt nguy hiểm vòng bên trái",code:"W201a",approx:false},
+  {vi:"Cấm rẽ trái",code:"P123a",approx:false},
+  {vi:"Bến xe buýt",code:"I434a",approx:false},
+  {vi:"Nơi giao nhau chạy theo vòng xuyến",code:"R303",approx:false},
+  {vi:"Cấm dừng và đỗ xe",code:"P130",approx:false},
+  {vi:"Chỗ quay xe",code:"I409",approx:false},
+  {vi:"Biển gộp làn đường theo phương tiện",code:"P127b",approx:true},
+  {vi:"Đi chậm",code:"W245a",approx:false},
+  {vi:"Cấm xe tải",code:"P106a",approx:false},
+  {vi:"Đường bị thu hẹp về phía phải",code:"W203a",approx:true},
+  {vi:"Giới hạn chiều cao",code:"P117",approx:false},
+  {vi:"Cấm quay đầu",code:"P124a1",approx:false},
+  {vi:"Cấm ô tô khách và ô tô tải",code:"P107a",approx:true},
+  {vi:"Cấm rẽ phải và quay đầu",code:"P123b",approx:true},
+  {vi:"Cấm ô tô",code:"P103a",approx:false},
+  {vi:"Đường bị thu hẹp về phía trái",code:"W203a",approx:true},
+  {vi:"Gồ giảm tốc phía trước",code:null,approx:false},
+  {vi:"Cấm xe hai và ba bánh",code:"P104",approx:true},
+  {vi:"Kiểm tra",code:null,approx:false},
+  {vi:"Chỉ dành cho xe máy",code:null,approx:false},
+  {vi:"Chướng ngại vật phía trước",code:null,approx:false},
+  {vi:"Trẻ em",code:"W225",approx:false},
+  {vi:"Xe tải và xe công",code:null,approx:false},
+  {vi:"Cấm mô tô và xe máy",code:"P104",approx:false},
+  {vi:"Chỉ dành cho xe tải",code:null,approx:false},
+  {vi:"Đường có camera giám sát",code:null,approx:false},
+  {vi:"Cấm rẽ phải",code:"P123b",approx:false},
+  {vi:"Nhiều chỗ ngoặt nguy hiểm liên tiếp, chỗ đầu tiên sang phải",code:"W202a",approx:true},
+  {vi:"Cấm xe sơ-mi rơ-moóc",code:null,approx:false},
+  {vi:"Cấm rẽ trái và phải",code:null,approx:false},
+  {vi:"Cấm đi thẳng và rẽ phải",code:"P136",approx:true},
+  {vi:"Đường giao nhau (ngã ba bên trái)",code:"W205d",approx:true},
+  {vi:"Giới hạn tốc độ (50km/h)",code:"P127",approx:true},
+  {vi:"Giới hạn tốc độ (60km/h)",code:"P127-60",approx:false},
+  {vi:"Giới hạn tốc độ (80km/h)",code:"P127",approx:true},
+  {vi:"Giới hạn tốc độ (40km/h)",code:"P127-40",approx:false},
+  {vi:"Các xe chỉ được rẽ trái",code:"R301c",approx:false},
+  {vi:"Chiều cao tĩnh không thực tế",code:null,approx:false},
+  {vi:"Nguy hiểm khác",code:null,approx:false},
+  {vi:"Đường một chiều",code:"I407a",approx:false},
+  {vi:"Cấm đỗ xe",code:"P131a",approx:false},
+  {vi:"Cấm ô tô quay đầu xe (được rẽ trái)",code:"P124a1",approx:true},
+  {vi:"Giao nhau với đường sắt có rào chắn",code:"W210",approx:false},
+  {vi:"Cấm rẽ trái và quay đầu xe",code:"P123a",approx:true},
+  {vi:"Chỗ ngoặt nguy hiểm vòng bên phải",code:"W201b",approx:false},
+  {vi:"Chú ý chướng ngại vật – vòng tránh sang bên phải",code:"R302a",approx:true}
+];
+let aiSession=null;
 
 function aiSetStatus(msg){const el=$("image-search-status");if(el)el.textContent=msg}
 
-async function aiLoadLabels(){
-  if(aiLabels)return aiLabels;
-  const res=await fetch(LABELS_URL);
-  if(!res.ok)throw new Error("Không tải được label-mapping.json ("+res.status+")");
-  const raw=await res.json();
-  const list=[];
-  if(Array.isArray(raw)){
-    raw.forEach((entry,i)=>{list[i]=typeof entry==="string"?{code:entry}:entry});
-  }else{
-    Object.keys(raw).forEach(key=>{
-      const idx=Number(key);
-      const value=raw[key];
-      const i=Number.isFinite(idx)?idx:list.length;
-      list[i]=typeof value==="string"?{code:value}:value;
-    });
-  }
-  aiLabels=list;
-  return aiLabels;
-}
-
 async function aiGetSession(){
   if(aiSession)return aiSession;
-  aiSetStatus(t("Đang tải mô hình AI (chỉ lần đầu)...","Loading AI model (first time only)..."));
-  ort.env.wasm.numThreads=1; /* chạy đơn luồng để không cần header COOP/COEP trên Cloudflare */
-  aiSession=await ort.InferenceSession.create(MODEL_URL,{executionProviders:["wasm"]});
-  return aiSession;
+  aiSetStatus(t("Đang tải mô hình AI (chỉ lần đầu, khoảng 80 MB)...","Loading AI model (first time only, ~80 MB)..."));
+  ort.env.wasm.numThreads=1; /* đơn luồng để không cần header COOP/COEP trên Cloudflare */
+  let lastErr=null;
+  for(const url of MODEL_URLS){
+    try{
+      aiSession=await ort.InferenceSession.create(url,{executionProviders:["wasm"]});
+      return aiSession;
+    }catch(e){lastErr=e;console.warn("Không nạp được model từ",url,e)}
+  }
+  throw new Error(t("Không tải được file vtsr.onnx. Kiểm tra lại đường dẫn MODEL_URLS. ","Could not load vtsr.onnx. Check MODEL_URLS. ")+(lastErr&&lastErr.message||""));
 }
 
 function aiPreprocess(img,size){
   const canvas=document.createElement("canvas");
   canvas.width=size;canvas.height=size;
   const ctx=canvas.getContext("2d",{willReadFrequently:true});
-  ctx.fillStyle="#727272";ctx.fillRect(0,0,size,size);
+  ctx.fillStyle="#727272";ctx.fillRect(0,0,size,size); /* nền xám 114 giống lúc train (letterbox) */
   const scale=Math.min(size/img.width,size/img.height);
   const nw=Math.round(img.width*scale),nh=Math.round(img.height*scale);
   const dx=Math.floor((size-nw)/2),dy=Math.floor((size-nh)/2);
@@ -5486,13 +5532,12 @@ function aiPreprocess(img,size){
   return{tensor:new ort.Tensor("float32",chw,[1,3,size,size]),scale,dx,dy};
 }
 
+/* output dạng [1, 4+nc, N]: hàng 0-3 = cx,cy,w,h ; hàng 4.. = điểm từng lớp (đã sigmoid) */
 function aiDecode(output,numClasses,confThreshold){
   const dims=output.dims,data=output.data;
-  const expected=4+numClasses;
-  let rows,cols,transposed;
-  if(dims[1]===expected){rows=dims[2];cols=dims[1];transposed=true}
-  else if(dims[2]===expected){rows=dims[1];cols=dims[2];transposed=false}
-  else{rows=Math.max(dims[1],dims[2]);cols=Math.min(dims[1],dims[2]);transposed=dims[1]<dims[2]}
+  const cols=4+numClasses;
+  const transposed=dims[1]===cols;
+  const rows=transposed?dims[2]:dims[1];
   const get=(r,c)=>transposed?data[c*rows+r]:data[r*cols+c];
   const boxes=[];
   for(let r=0;r<rows;r++){
@@ -5523,41 +5568,51 @@ function aiNMS(boxes,iouThreshold){
   }
   return kept;
 }
-function aiFindCatalogMatch(rawCode){
-  if(!rawCode)return null;
-  const norm=normalizeSignSearchCode(rawCode);
-  let item=commonsImages.find(x=>normalizeSignSearchCode(x.code)===norm);
-  if(item)return item;
-  const prefix=commonsImages.filter(x=>normalizeSignSearchCode(x.code).startsWith(norm));
-  return prefix[0]||null;
+/* lớp của model -> biển trong danh mục 147 biển (theo mã) */
+function aiCatalogItem(classId){
+  const lb=AI_LABELS[classId];
+  if(!lb||!lb.code)return null;
+  return commonsImages.find(x=>x.code===lb.code)||null;
 }
-function aiDrawBoxes(ctx,boxes,labels,displayScale){
-  ctx.lineWidth=2;ctx.strokeStyle="#e4002b";ctx.font="bold 13px sans-serif";ctx.fillStyle="#e4002b";
+function aiShort(text,n){text=String(text||"");return text.length>n?text.slice(0,n-1).trim()+"…":text}
+function aiDrawBoxes(ctx,boxes,displayScale){
+  ctx.lineWidth=3;ctx.font="bold 14px sans-serif";ctx.textBaseline="top";
   boxes.forEach(b=>{
-    const label=(labels[b.classId]&&labels[b.classId].code)||("#"+b.classId);
+    const lb=AI_LABELS[b.classId]||{};
+    const label=`${lb.code||aiShort(lb.vi,18)} ${(b.score*100).toFixed(0)}%`;
     const x=b.x1*displayScale,y=b.y1*displayScale,w=(b.x2-b.x1)*displayScale,h=(b.y2-b.y1)*displayScale;
-    ctx.strokeRect(x,y,w,h);
-    ctx.fillText(`${label} ${(b.score*100).toFixed(0)}%`,x+2,Math.max(12,y-4));
+    ctx.strokeStyle="#e4002b";ctx.strokeRect(x,y,w,h);
+    const tw=ctx.measureText(label).width+8,ty=y>=20?y-20:y;
+    ctx.fillStyle="#e4002b";ctx.fillRect(x,ty,tw,20);
+    ctx.fillStyle="#fff";ctx.fillText(label,x+4,ty+3);
   });
 }
-function aiRenderMatches(boxes,labels){
+function aiRenderMatches(boxes){
   const box=$("image-search-results");
   if(!boxes.length){
     box.innerHTML=`<p class="image-search-empty">${t("Không phát hiện biển báo nào. Thử chụp lại gần hơn, rõ hơn hoặc đủ sáng.","No signs detected. Try a closer, clearer or better-lit photo.")}</p>`;
     return;
   }
-  const matches=boxes.map(b=>aiFindCatalogMatch((labels[b.classId]||{}).code||""));
-  box.innerHTML=boxes.map((b,i)=>{
-    const labelEntry=labels[b.classId]||{};
-    const match=matches[i];
-    const codeDisplay=match?match.code:(labelEntry.code||("#"+b.classId));
-    const name=match?commonsSignDetails(match).name:(labelEntry.name_vi||labelEntry.name_en||t("Chưa có trong danh mục của bạn","Not in your catalog yet"));
-    return `<button type="button" class="image-search-match${match?"":" unmatched"}" data-idx="${i}"><span class="sign-id">${escapeHTML(codeDisplay)}</span><span>${escapeHTML(name)}</span><span class="conf">${(b.score*100).toFixed(0)}%</span></button>`;
+  /* mỗi loại biển chỉ liệt kê 1 lần (lấy độ tin cậy cao nhất) */
+  const seen=new Set(),list=[];
+  boxes.forEach(b=>{if(!seen.has(b.classId)){seen.add(b.classId);list.push(b)}});
+  const items=list.map(b=>aiCatalogItem(b.classId));
+  box.innerHTML=list.map((b,i)=>{
+    const lb=AI_LABELS[b.classId]||{};
+    const item=items[i];
+    const conf=`${(b.score*100).toFixed(0)}%`;
+    if(!item){
+      return `<div class="image-search-match unmatched"><span class="sign-id">?</span><div class="info"><b>${escapeHTML(lb.vi||("#"+b.classId))}</b><small>${t("Chưa có trong danh mục biển báo của bạn","Not in your catalog yet")}</small></div><span class="conf">${conf}</span></div>`;
+    }
+    const d=commonsSignDetails(item);
+    const approx=lb.approx?`<small class="ai-note">${t("AI nhận ra","AI detected")}: ${escapeHTML(lb.vi)} (${t("gần đúng với biển trong danh mục","closest sign in the catalog")})</small>`:"";
+    const thumb=item.thumb?`<img class="ai-thumb" alt="" loading="lazy" referrerpolicy="no-referrer" src="${escapeHTML(item.thumb)}" onerror="this.style.display='none'">`:"";
+    return `<button type="button" class="image-search-match" data-idx="${i}">${thumb}<span class="sign-id">${escapeHTML(d.code)}</span><div class="info"><b>${escapeHTML(d.name)}</b><small>${escapeHTML(aiShort(d.description,170))}</small>${approx}</div><span class="conf">${conf}</span></button>`;
   }).join("");
   box.onclick=e=>{
-    const btn=e.target.closest(".image-search-match");
+    const btn=e.target.closest(".image-search-match[data-idx]");
     if(!btn)return;
-    const item=matches[+btn.dataset.idx];
+    const item=items[+btn.dataset.idx];
     if(item)openSignModal(item,null);
   };
 }
@@ -5569,28 +5624,26 @@ async function aiHandleImageFile(file){
   img.onload=async()=>{
     stage.hidden=false;
     const canvas=$("image-search-canvas");
-    const maxW=640;
-    const displayScale=Math.min(1,maxW/img.width);
+    const displayScale=Math.min(1,640/img.width);
     canvas.width=Math.round(img.width*displayScale);
     canvas.height=Math.round(img.height*displayScale);
     const ctx=canvas.getContext("2d");
     ctx.drawImage(img,0,0,canvas.width,canvas.height);
     try{
-      const labels=await aiLoadLabels();
       const session=await aiGetSession();
       aiSetStatus(t("Đang phân tích ảnh...","Analyzing photo..."));
-      const{tensor,scale,dx,dy}=aiPreprocess(img,640);
-      const feeds={[session.inputNames[0]]:tensor};
-      const outputMap=await session.run(feeds);
+      await new Promise(r=>setTimeout(r,30)); /* cho trình duyệt kịp hiện dòng trạng thái */
+      const{tensor,scale,dx,dy}=aiPreprocess(img,AI_INPUT);
+      const outputMap=await session.run({[session.inputNames[0]]:tensor});
       const output=outputMap[session.outputNames[0]];
-      let boxes=aiDecode(output,labels.length||56,0.35);
-      boxes=aiNMS(boxes,0.45).map(b=>({
+      let boxes=aiDecode(output,AI_LABELS.length,AI_CONF);
+      boxes=aiNMS(boxes,AI_IOU).slice(0,AI_MAX).map(b=>({
         ...b,
-        x1:(b.x1-dx)/scale,y1:(b.y1-dy)/scale,
-        x2:(b.x2-dx)/scale,y2:(b.y2-dy)/scale
+        x1:Math.max(0,(b.x1-dx)/scale),y1:Math.max(0,(b.y1-dy)/scale),
+        x2:Math.min(img.width,(b.x2-dx)/scale),y2:Math.min(img.height,(b.y2-dy)/scale)
       }));
-      aiDrawBoxes(ctx,boxes,labels,displayScale);
-      aiRenderMatches(boxes,labels);
+      aiDrawBoxes(ctx,boxes,displayScale);
+      aiRenderMatches(boxes);
       aiSetStatus(boxes.length?t(`Đã phân tích xong — phát hiện ${boxes.length} biển báo.`,`Done — detected ${boxes.length} sign(s).`):t("Đã phân tích xong — không phát hiện biển báo nào.","Done — no signs detected."));
     }catch(err){
       console.error(err);
@@ -5605,6 +5658,7 @@ async function aiHandleImageFile(file){
 $("sign-image-input").addEventListener("change",e=>{
   const file=e.target.files&&e.target.files[0];
   if(file)aiHandleImageFile(file);
+  e.target.value=""; /* cho phép chọn lại cùng một ảnh */
 });
  </script>
  </body>
